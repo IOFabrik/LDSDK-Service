@@ -24,3 +24,12 @@ A revision that ControlZebra creates from a completed capture on the engineer's 
 
 **Selected branch**:
 The branch currently selected for the open project in ControlZebra.
+
+**Running capture**:
+The saved version that ControlZebra is currently processing into an automatic revision.
+
+**Pending capture**:
+A saved version awaiting processing or recovery after a failed capture. Multiple pending saves combine into the latest saved version.
+
+**Conversion helper**:
+The executable that exports an ACD saved version and produces its exploded project files at ControlZebra's request.

@@ -1,6 +1,6 @@
 # Automatic Studio 5000 capture
 
-Status: Design in progress. The requirements below are confirmed, but the proposed architecture and open decisions still need scope confirmation. This document does not authorize implementation.
+Status: Design in progress. The first scope round is confirmed. Lifecycle, recovery, packaging, and integration decisions remain open. This document does not authorize implementation.
 
 ## Intended experience
 
@@ -9,11 +9,18 @@ An engineer opens a project in ControlZebra and continues working in Studio 5000
 ## Confirmed requirements
 
 - Monitor only the project currently open in ControlZebra.
-- Combine pending saves into the latest saved version rather than promising one revision for every save.
+- Finish the running capture and combine pending saves into the latest saved version. Do not discard the running capture just because another save arrives.
 - Create automatic revisions on the currently selected branch.
 - Include the selected ACD and its generated files only. Preserve unrelated working files and staged changes.
 - Store exploded files without a complete L5X file.
 - Defer changes to the existing viewer for the exploded structure to a separate issue.
+- Support one selected ACD per open repository.
+- Let the executable perform conversion and explosion only. ControlZebra owns capture and Git.
+- Require the Studio project to be closed before operations that replace its ACD.
+- Retain a pending capture when export fails. Do not create an incomplete ACD-only automatic revision.
+- Process existing uncaptured changes when capture is enabled or the project reopens.
+- Target Studio 5000 version 32 onward. Exclude version 31.
+- Create local revisions only. Use the existing Sync workflow to share them.
 
 The ACD and the exploded files in a revision must represent the same saved version. A new save during conversion must never produce a revision that combines the newer ACD with the older export.
 
@@ -27,15 +34,19 @@ ControlZebra's [`FileWatcherService`](https://github.com/ControlZebra/controlzeb
 
 The [`repositoryCoordinator`](https://github.com/ControlZebra/controlzebra-oss/blob/bb0e3312fdad1cf6ed92028f996070a0a9f6d4c3/services/repo_coordinator.go) already serializes some repository mutations. Capture publication must coordinate with commits and operations that change the branch, index, or ACD contents.
 
+Closing ControlZebra's last Windows window exits the application. The reviewed app and custom tools do not detect which ACD Studio has open. A project-specific closure check remains unproven. File readability alone does not establish that Studio has closed the project.
+
 The custom tools expose conversion and explosion separately. The proposal reuses their conversion and explosion code while ControlZebra continues to own Git operations. The upstream composite Git command is unsuitable for the confirmed scope without further changes.
 
-## Proposed division of responsibility
+## Confirmed division of responsibility
 
 ControlZebra owns the selected project, capture settings, save detection, pending work, repository coordination, Git LFS, revisions, and user-visible status. The new executable accepts explicit paths, converts a private ACD copy, and produces exploded files in a private output directory.
 
 The executable runs without prompts and returns a structured result with its output paths, versions, and failure information. It must verify that the expected artifacts exist. A successful process exit alone does not establish a successful capture.
 
-This division reuses ControlZebra's managed executable packaging and CommandRunner. A Windows service independent of ControlZebra would introduce a second owner for project selection and Git operations. Whether this repository supplies only the conversion executable remains an open decision.
+The executable is a conversion helper rather than an independent capture service. ControlZebra invokes it through CommandRunner and supplies explicit paths for the selected project. Its process lifetime does not determine which repository or branch receives a revision.
+
+The helper can use a temporary complete L5X during conversion. Only the ACD and exploded files enter the automatic revision.
 
 ## Proposed capture flow
 
@@ -48,22 +59,30 @@ This division reuses ControlZebra's managed executable packaging and CommandRunn
 
 The exact publication order and recovery protocol require implementation validation. Conversion can run outside the repository mutation lock. The final checks and publication need that lock.
 
+## Decisions from the first scope round
+
+The engineer confirmed conversion and explosion only, one selected ACD, and ControlZebra ownership of capture and Git. A running capture finishes while pending saves combine into the latest version.
+
+Operations that replace the ACD require the Studio project to be closed. Export failures retain pending work. Enabling capture or reopening the project processes existing uncaptured changes. Automatic revisions remain local, and the support target begins at Studio version 32.
+
 ## Scope decisions still open
 
-1. Should the executable perform conversion only, or own watching and Git as a standalone service?
-2. If saves arrive faster than export finishes, should the running matched capture finish before the latest pending capture starts? Discarding every superseded job can prevent all revisions during continuous work.
-3. Should the first release monitor one selected ACD per repository or several ACDs?
-4. What happens when a branch change, pull, discard, or merge replaces an ACD while Studio still holds the old project in memory? Its next save could overwrite the newly selected branch's file.
-5. If export fails, should ControlZebra retain a pending matched capture or create an incomplete ACD-only revision?
-6. On enable or reopen, should ControlZebra capture uncaptured file contents or wait for another Studio save?
-7. Which Studio versions belong in the release support matrix?
-8. Should automatic revisions remain local until the existing Sync action, or also trigger a push?
+The next interview round covers the following decisions.
 
-Later questions depend on those answers. They include application close behavior, branch changes during a running capture, recovery retention, generated file ownership, helper distribution, and acceptance criteria.
+- Capture behavior when the window closes, the application exits, or the selected project changes.
+- Per-project enablement and whether the selected ACD must live inside the repository.
+- Treatment of a running capture during branch changes and other repository operations.
+- Interaction with Save Changes and Undo Last Save.
+- Retry behavior and retention of pending captures after failure.
+- Ownership of generated files and the boundary around reverse conversion.
+- SDK installation, executable packaging, and this repository's license.
+- How to enforce the requirement that Studio closes a project before ControlZebra replaces its ACD.
+
+These decisions remain open. Recommendations in the scope interview are proposals until the engineer confirms them.
 
 ## SDK and distribution constraints
 
-Rockwell's [SDK 2.02.00 release notes](https://compatibility.rockwellautomation.com/GeneratedReleaseNote.aspx?v1=66601) require Windows, installed Studio versions appropriate to the project, and Professional Edition or toolkit activation. They support projects from version 31 onward. The version 31 limitation allows only one such project open across running applications, which may conflict with an export while Studio remains open.
+Rockwell's [SDK 2.02.00 release notes](https://compatibility.rockwellautomation.com/GeneratedReleaseNote.aspx?v1=66601) require Windows, installed Studio versions appropriate to the project, and Professional Edition or toolkit activation. The SDK supports projects from version 31 onward, but this feature targets version 32 onward. Exact supported combinations still require Windows testing while Studio remains open.
 
 The [custom tools README](https://github.com/ControlZebra/ra-logix-designer-vcs-custom-tools/blob/923a9675a53637515c8a5088ff7eed41a9b3eb82/README.md) specifies SDK 2.2 or later for its SDK tests. Its [command project](https://github.com/ControlZebra/ra-logix-designer-vcs-custom-tools/blob/923a9675a53637515c8a5088ff7eed41a9b3eb82/src/L5xCommands/L5xCommands.csproj) references SDK client version `2.*`. The release must pin and test exact package and installed SDK versions rather than infer compatibility from these labels.
 
@@ -71,9 +90,9 @@ The upstream [MIT license](https://github.com/ControlZebra/ra-logix-designer-vcs
 
 ## Proposed delivery sequence
 
-1. Prove unattended conversion on Windows while Studio remains open. Measure export duration, test repeated saves, and settle the Studio version support matrix.
+1. Prove unattended conversion on Windows while Studio remains open. Measure export duration, test repeated saves, and verify the Studio version 32 onward support matrix.
 2. Build and package the conversion executable from a pinned custom tools version. Define explicit inputs, structured results, cancellation, and timeouts.
-3. Add ControlZebra project settings and a backend worker that holds one running capture and the latest pending save, if the scope interview confirms that policy.
+3. Add ControlZebra project settings and a backend worker that holds one running capture and the latest pending save, as confirmed in the first scope round.
 4. Implement isolated commits, Git LFS handling, branch coordination, and recovery. Prevent ControlZebra's own repository operations from triggering capture loops.
 5. Add status and recovery actions in ControlZebra. Test the complete Studio save to timeline experience and ship the Windows helper through the existing managed tools mechanism.
 
