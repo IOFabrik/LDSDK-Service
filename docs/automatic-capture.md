@@ -1,6 +1,6 @@
 # Automatic Studio 5000 capture
 
-Status: Design in progress. The first scope round is confirmed. Lifecycle, recovery, packaging, and integration decisions remain open. This document does not authorize implementation.
+Status: Design in progress. Scope decisions through Q18 are confirmed. The boundary between private helper code and public app integration, binary distribution, and final scope confirmation remain open. This document does not authorize implementation.
 
 ## Intended experience
 
@@ -16,11 +16,21 @@ An engineer opens a project in ControlZebra and continues working in Studio 5000
 - Defer changes to the existing viewer for the exploded structure to a separate issue.
 - Support one selected ACD per open repository.
 - Let the executable perform conversion and explosion only. ControlZebra owns capture and Git.
-- Require the Studio project to be closed before operations that replace its ACD.
+- Require the engineer to confirm that Studio has closed the project before operations that replace its ACD. Use available checks. Do not require all Studio instances to close merely because project-specific detection is unavailable.
 - Retain a pending capture when export fails. Do not create an incomplete ACD-only automatic revision.
 - Process existing uncaptured changes when capture is enabled or the project reopens.
 - Target Studio 5000 version 32 onward. Exclude version 31.
 - Create local revisions only. Use the existing Sync workflow to share them.
+- Continue capture while ControlZebra runs, including while minimized. Stop on application exit and retain pending work for the next open of that repository. Preserve the existing window close behavior.
+- Enable capture once per project. Require the selected ACD inside the repository. Select it automatically if exactly one ACD exists, otherwise let the engineer select it.
+- Before changing projects or branches, pause new events and finish the running capture plus the latest pending save. On failure, retain pending work and offer an explicit leave-with-pending-work choice.
+- Route the selected ACD through capture when Save Changes runs. Preserve saving other files through the existing workflow.
+- If Undo Last Save removes an automatic revision, pause capture until explicit Resume. Preserve that pause across reopening the project.
+- Retry temporary failures with bounded backoff. Keep the running version and the latest pending version. A newer verified pending copy may replace an older failed pending copy. Persistent failures need a recovery action.
+- Treat the ACD as authoritative and the generated directory as owned by capture. Pause on unexpected manual edits to generated files.
+- Exclude reverse conversion and editing or merging exploded files back into the ACD from the first release.
+- Keep this repository private and its original implementation closed source. Do not adopt MIT for this repository. Preserve upstream licenses and notices when reusing third-party code.
+- Bundle the conversion helper through managed tools. Require an existing compatible, activated Studio and SDK installation. Provide prerequisite checks and recovery guidance. Exclude an SDK installer workflow.
 
 The ACD and the exploded files in a revision must represent the same saved version. A new save during conversion must never produce a revision that combines the newer ACD with the older export.
 
@@ -34,7 +44,7 @@ ControlZebra's [`FileWatcherService`](https://github.com/ControlZebra/controlzeb
 
 The [`repositoryCoordinator`](https://github.com/ControlZebra/controlzebra-oss/blob/bb0e3312fdad1cf6ed92028f996070a0a9f6d4c3/services/repo_coordinator.go) already serializes some repository mutations. Capture publication must coordinate with commits and operations that change the branch, index, or ACD contents.
 
-Closing ControlZebra's last Windows window exits the application. The reviewed app and custom tools do not detect which ACD Studio has open. A project-specific closure check remains unproven. File readability alone does not establish that Studio has closed the project.
+Closing ControlZebra's last Windows window exits the application. The reviewed app and custom tools do not detect which ACD Studio has open. A project-specific closure check remains unproven. File readability alone does not establish that Studio has closed the project. The chosen workflow therefore requires engineer confirmation with available checks rather than claiming automatic proof of closure.
 
 The custom tools expose conversion and explosion separately. The proposal reuses their conversion and explosion code while ControlZebra continues to own Git operations. The upstream composite Git command is unsuitable for the confirmed scope without further changes.
 
@@ -51,9 +61,9 @@ The helper can use a temporary complete L5X during conversion. Only the ACD and 
 ## Proposed capture flow
 
 1. When the engineer enables capture, record the selected ACD and the generated directory. Check the SDK, Studio version, activation, Git identity, Git LFS attributes, and output ownership.
-2. After a save event, wait for the ACD to become readable and stable. Create a private copy and record its content hash. Detect a save that overlaps the copy and retry rather than treating a timer as proof.
+2. After a save event, or when opening an enabled project with uncaptured changes, wait for the ACD to become readable and stable. Honor a persisted pause before scheduling capture. Create a private copy and record its content hash. Detect a save that overlaps the copy and retry rather than treating a timer as proof.
 3. Export that private ACD to a temporary L5X file. Explode it into a fresh private directory and validate the result. The complete L5X is temporary and does not enter the revision.
-4. Before publication, check the selected repository and branch again. Coordinate publication with other repository mutations. Do not move an older job silently to a newly selected branch.
+4. Stamp the capture with its repository, branch, and saved-version hash. Before publication, check the selected repository and branch again. Coordinate publication with other repository mutations. Do not move an older job silently to a newly selected branch.
 5. Create a revision from the private ACD and its matching generated files. Use an isolated Git index based on the current parent revision. Preserve unrelated staging and a newer ACD that Studio has saved in the working directory.
 6. Publish the generated files, refresh ControlZebra's timeline, and process the latest pending saved version. Record enough state to recover if publication stops partway through.
 
@@ -67,18 +77,12 @@ Operations that replace the ACD require the Studio project to be closed. Export 
 
 ## Scope decisions still open
 
-The next interview round covers the following decisions.
+The closed source decision opens two integration questions.
 
-- Capture behavior when the window closes, the application exits, or the selected project changes.
-- Per-project enablement and whether the selected ACD must live inside the repository.
-- Treatment of a running capture during branch changes and other repository operations.
-- Interaction with Save Changes and Undo Last Save.
-- Retry behavior and retention of pending captures after failure.
-- Ownership of generated files and the boundary around reverse conversion.
-- SDK installation, executable packaging, and this repository's license.
-- How to enforce the requirement that Studio closes a project before ControlZebra replaces its ACD.
+- Q19. May capture and UI integration code enter ControlZebra's public app repository, or must all new feature implementation stay private?
+- Q20. May the compiled helper ship in the normal Windows installer, or must access to the executable also be restricted?
 
-These decisions remain open. Recommendations in the scope interview are proposals until the engineer confirms them.
+The next frontier depends on those answers. Final scope confirmation follows a review of the complete plan, including recovery and release prerequisites.
 
 ## SDK and distribution constraints
 
@@ -86,7 +90,7 @@ Rockwell's [SDK 2.02.00 release notes](https://compatibility.rockwellautomation.
 
 The [custom tools README](https://github.com/ControlZebra/ra-logix-designer-vcs-custom-tools/blob/923a9675a53637515c8a5088ff7eed41a9b3eb82/README.md) specifies SDK 2.2 or later for its SDK tests. Its [command project](https://github.com/ControlZebra/ra-logix-designer-vcs-custom-tools/blob/923a9675a53637515c8a5088ff7eed41a9b3eb82/src/L5xCommands/L5xCommands.csproj) references SDK client version `2.*`. The release must pin and test exact package and installed SDK versions rather than infer compatibility from these labels.
 
-The upstream [MIT license](https://github.com/ControlZebra/ra-logix-designer-vcs-custom-tools/blob/923a9675a53637515c8a5088ff7eed41a9b3eb82/LICENSE) covers that source. SDK binary redistribution terms remain unverified. This repository publishes no SDK packages, customer ACD files, or activation material.
+The upstream [MIT license](https://github.com/ControlZebra/ra-logix-designer-vcs-custom-tools/blob/923a9675a53637515c8a5088ff7eed41a9b3eb82/LICENSE) covers that source. SDK binary redistribution terms remain unverified. The closed source decision applies to original implementation code. It does not replace upstream licenses or establish SDK binary redistribution rights. This repository contains no SDK packages, customer ACD files, or activation material.
 
 ## Proposed delivery sequence
 

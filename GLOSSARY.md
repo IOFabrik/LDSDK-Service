@@ -33,3 +33,9 @@ A saved version awaiting processing or recovery after a failed capture. Multiple
 
 **Conversion helper**:
 The executable that exports an ACD saved version and produces its exploded project files at ControlZebra's request.
+
+**Paused capture**:
+Capture that requires an engineer's action before it can continue. Reopening a project does not clear an explicit pause.
+
+**Authoritative project**:
+The selected ACD that defines the project contents. Its exploded files describe that saved version rather than acting as a separate editable source.
