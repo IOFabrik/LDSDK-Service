@@ -1,6 +1,6 @@
 # Automatic Studio 5000 capture
 
-Status: Scope review in progress. Decisions through Q18 and binary distribution in Q20 are confirmed. Q19 and final shared scope confirmation remain open. This is a design document, not an implemented feature.
+Status: Final scope confirmed on October 6, 2026. Implementation and release validation remain pending. This document defines the agreed feature scope and delivery plan.
 
 ## Purpose
 
@@ -41,6 +41,7 @@ Each automatic revision contains the captured ACD and the exploded files derived
 - The executable performs conversion and explosion only. ControlZebra owns capture scheduling and Git.
 - Bundle the helper through the managed tools mechanism. Require an existing compatible, activated Studio and SDK installation. Provide prerequisite checks and recovery guidance.
 - Keep `LDSDK-Service` private. Its original implementation is closed source. Do not adopt an MIT license for this repository.
+- Place the capture worker and UI integration in ControlZebra's existing public app repository. Keep conversion and explosion implementation in this private repository.
 - Keep the helper's source private and include the compiled helper in the normal Windows installer for app users. Source privacy does not restrict binary availability in this release.
 - Preserve the licenses and notices of reused third-party source. Resolve SDK client binary redistribution before packaging.
 
@@ -78,11 +79,7 @@ flowchart LR
 
 The helper's proposed contract accepts an ACD input and a fresh output directory. It returns structured success or failure information, artifact paths, and tool versions. It needs noninteractive execution, cancellation, and a timeout suitable for measured SDK workloads. A zero exit code without the required output is a failure.
 
-The source location of new app integration code remains subject to Q19. The helper is private in either case.
-
-If app integration may be public, place the capture worker and UI changes in the existing app repository. Keep conversion and explosion implementation in this private repository. This matches the existing app build and service ownership.
-
-If all new feature code must remain private, package the capture worker and UI as private app components. They still run within ControlZebra and use its Git runner. The public source build needs a path that works without those components, while the official installer includes them. This adds build and release work and requires a separate integration design.
+Place the capture worker and UI changes in the existing public ControlZebra app repository. Keep the conversion and explosion implementation in the private `LDSDK-Service` repository. This preserves the existing app build and Git ownership without introducing private app components. The official Windows installer includes the compiled helper.
 
 ## Capture flow
 
@@ -179,11 +176,3 @@ Release requires evidence from the installed Windows application and SDK for the
 - Minimize keeps capture active. Exit stops it and retains pending work. Reopen recovers and honors persisted pauses.
 - Missing prerequisites, timeout, signing or hook failure, LFS failure, and disk exhaustion yield a clear recovery action.
 - Capture works offline. Sharing remains under the existing Sync action.
-
-## Remaining scope confirmation
-
-- Q19. May new capture and UI integration code enter ControlZebra's public repository, or must all feature code remain private?
-
-Q20 is confirmed. The compiled helper ships to normal app users while its source remains private.
-
-After Q19, review the complete plan and confirm shared scope. That confirmation finalizes this document without authorizing implementation or a software release.
