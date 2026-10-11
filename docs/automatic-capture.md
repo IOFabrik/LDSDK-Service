@@ -4,15 +4,15 @@ Status: Final scope confirmed on October 6, 2026. Implementation and release val
 
 ## Purpose
 
-An engineer continues working in Studio 5000. When Studio finishes saving the selected ACD, ControlZebra exports that saved version, explodes the export, and creates a local revision. The engineer uses the existing timeline to review revisions without a manual export or conversion dialog.
+An engineer continues working in Studio 5000. When Studio finishes saving the selected ACD, IOFabrik exports that saved version, explodes the export, and creates a local revision. The engineer uses the existing timeline to review revisions without a manual export or conversion dialog.
 
-Each automatic revision contains the captured ACD and the exploded files derived from that same saved version. It excludes unrelated changes and a complete L5X file. A newer Studio save must never cause ControlZebra to combine newer ACD bytes with an older export.
+Each automatic revision contains the captured ACD and the exploded files derived from that same saved version. It excludes unrelated changes and a complete L5X file. A newer Studio save must never cause IOFabrik to combine newer ACD bytes with an older export.
 
 ## Confirmed scope
 
 ### Project selection and lifetime
 
-- Capture is an explicit per-project opt-in for the repository currently open in ControlZebra.
+- Capture is an explicit per-project opt-in for the repository currently open in IOFabrik.
 - Monitor one selected ACD inside that repository. Select it automatically when exactly one ACD exists. Otherwise, ask the engineer to choose it once.
 - Target Studio 5000 version 32 onward. Version 31 is outside scope. Validate exact Studio and SDK combinations before claiming support.
 - Process existing uncaptured contents on enable or reopen unless capture has an explicit persisted pause.
@@ -38,10 +38,10 @@ Each automatic revision contains the captured ACD and the exploded files derived
 
 ### Helper and source policy
 
-- The executable performs conversion and explosion only. ControlZebra owns capture scheduling and Git.
+- The executable performs conversion and explosion only. IOFabrik owns capture scheduling and Git.
 - Bundle the helper through the managed tools mechanism. Require an existing compatible, activated Studio and SDK installation. Provide prerequisite checks and recovery guidance.
 - Keep `LDSDK-Service` private. Its original implementation is closed source. Do not adopt an MIT license for this repository.
-- Place the capture worker and UI integration in ControlZebra's existing public app repository. Keep conversion and explosion implementation in this private repository.
+- Place the capture worker and UI integration in IOFabrik's existing public app repository. Keep conversion and explosion implementation in this private repository.
 - Keep the helper's source private and include the compiled helper in the normal Windows installer for app users. Source privacy does not restrict binary availability in this release.
 - Preserve the licenses and notices of reused third-party source. Resolve SDK client binary redistribution before packaging.
 
@@ -49,7 +49,7 @@ Each automatic revision contains the captured ACD and the exploded files derived
 
 The first release excludes the following work.
 
-- A standalone watcher or Git service independent of ControlZebra.
+- A standalone watcher or Git service independent of IOFabrik.
 - Capture after the app exits or a new tray mode.
 - Monitoring several ACDs or all enabled repositories concurrently.
 - An ACD outside the selected repository or automatic relocation of a Studio project.
@@ -64,11 +64,11 @@ Merging exploded text alone does not update the ACD in this release. Existing no
 
 ## Architecture
 
-ControlZebra owns project settings, save detection, pending work, repository coordination, Git LFS, revisions, and user-visible status. It passes explicit paths to the helper through CommandRunner. The helper does not infer the current branch, stage files, create commits, or prompt the engineer.
+IOFabrik owns project settings, save detection, pending work, repository coordination, Git LFS, revisions, and user-visible status. It passes explicit paths to the helper through CommandRunner. The helper does not infer the current branch, stage files, create commits, or prompt the engineer.
 
 ```mermaid
 flowchart LR
-    S[Studio saves ACD] --> W[ControlZebra capture worker]
+    S[Studio saves ACD] --> W[IOFabrik capture worker]
     W --> P[Private saved ACD copy]
     P --> H[Conversion and explosion helper]
     H --> X[Private generated files]
@@ -79,7 +79,7 @@ flowchart LR
 
 The helper's proposed contract accepts an ACD input and a fresh output directory. It returns structured success or failure information, artifact paths, and tool versions. It needs noninteractive execution, cancellation, and a timeout suitable for measured SDK workloads. A zero exit code without the required output is a failure.
 
-Place the capture worker and UI changes in the existing public ControlZebra app repository. Keep the conversion and explosion implementation in the private `LDSDK-Service` repository. This preserves the existing app build and Git ownership without introducing private app components. The official Windows installer includes the compiled helper.
+Place the capture worker and UI changes in the existing public IOFabrik app repository. Keep the conversion and explosion implementation in the private `LDSDK-Service` repository. This preserves the existing app build and Git ownership without introducing private app components. The official Windows installer includes the compiled helper.
 
 ## Capture flow
 
@@ -101,7 +101,7 @@ Extend the existing backend repository coordinator rather than relying on a fron
 
 Before a transition, stop accepting new capture events and freeze the latest pending version. Finish the running capture and that pending version on the original selected branch, then perform the transition. Apply the Studio closure confirmation only when the transition may replace or delete the ACD.
 
-ControlZebra's own file rewrites must not look like Studio saves. Suppress their capture triggers and establish the resulting baseline. Background updates that would replace the ACD must wait for the same closure confirmation as a foreground action.
+IOFabrik's own file rewrites must not look like Studio saves. Suppress their capture triggers and establish the resulting baseline. Background updates that would replace the ACD must wait for the same closure confirmation as a foreground action.
 
 After an external branch change or unexpected repository mutation, pause and reassess instead of guessing that a file event came from Studio. Git identity checks and expected-parent checks remain necessary because an app mutex cannot control another Git process.
 
@@ -123,12 +123,12 @@ Before the app replaces the selected ACD, ask the engineer to close that Studio 
 
 ## Existing implementation evidence
 
-The review uses ControlZebra commit [`bb0e331`](https://github.com/ControlZebra/controlzebra-oss/tree/bb0e3312fdad1cf6ed92028f996070a0a9f6d4c3) and custom tools commit [`923a967`](https://github.com/ControlZebra/ra-logix-designer-vcs-custom-tools/tree/923a9675a53637515c8a5088ff7eed41a9b3eb82).
+The review uses IOFabrik commit [`bb0e331`](https://github.com/IOFabrik/IOFabrik-CE/tree/bb0e3312fdad1cf6ed92028f996070a0a9f6d4c3) and custom tools commit [`923a967`](https://github.com/IOFabrik/ra-logix-designer-vcs-custom-tools/tree/923a9675a53637515c8a5088ff7eed41a9b3eb82).
 
-- [`FileWatcherService`](https://github.com/ControlZebra/controlzebra-oss/blob/bb0e3312fdad1cf6ed92028f996070a0a9f6d4c3/services/file_watcher_service.go) watches a repository and its immediate subdirectories. Its UI batching is not a save-completion check.
-- [`GitService.CommitAll`](https://github.com/ControlZebra/controlzebra-oss/blob/bb0e3312fdad1cf6ed92028f996070a0a9f6d4c3/services/git_service.go) stages the entire repository. `AddFiles` followed by `Commit` can still include unrelated pre-staged files.
-- The [`repositoryCoordinator`](https://github.com/ControlZebra/controlzebra-oss/blob/bb0e3312fdad1cf6ed92028f996070a0a9f6d4c3/services/repo_coordinator.go) provides a backend coordination mechanism, but capture requires more mutation paths to participate.
-- The [window close handler](https://github.com/ControlZebra/controlzebra-oss/blob/bb0e3312fdad1cf6ed92028f996070a0a9f6d4c3/frontend/src/shared/runtime/window.ts#L51) and [application options](https://github.com/ControlZebra/controlzebra-oss/blob/bb0e3312fdad1cf6ed92028f996070a0a9f6d4c3/main.go#L85), with the pinned Wails behavior, cause last-window close to exit on Windows.
+- [`FileWatcherService`](https://github.com/IOFabrik/IOFabrik-CE/blob/bb0e3312fdad1cf6ed92028f996070a0a9f6d4c3/services/file_watcher_service.go) watches a repository and its immediate subdirectories. Its UI batching is not a save-completion check.
+- [`GitService.CommitAll`](https://github.com/IOFabrik/IOFabrik-CE/blob/bb0e3312fdad1cf6ed92028f996070a0a9f6d4c3/services/git_service.go) stages the entire repository. `AddFiles` followed by `Commit` can still include unrelated pre-staged files.
+- The [`repositoryCoordinator`](https://github.com/IOFabrik/IOFabrik-CE/blob/bb0e3312fdad1cf6ed92028f996070a0a9f6d4c3/services/repo_coordinator.go) provides a backend coordination mechanism, but capture requires more mutation paths to participate.
+- The [window close handler](https://github.com/IOFabrik/IOFabrik-CE/blob/bb0e3312fdad1cf6ed92028f996070a0a9f6d4c3/frontend/src/shared/runtime/window.ts#L51) and [application options](https://github.com/IOFabrik/IOFabrik-CE/blob/bb0e3312fdad1cf6ed92028f996070a0a9f6d4c3/main.go#L85), with the pinned Wails behavior, cause last-window close to exit on Windows.
 - The reviewed app and custom tools do not detect which project Studio has open. File readability alone does not establish closure.
 - The custom tools expose conversion and explosion separately. Their composite Git workflow is unsuitable for the required staging scope and matched saved-version guarantee without further changes.
 
@@ -138,9 +138,9 @@ Scratch Git experiments on macOS demonstrated matched snapshot commits that pres
 
 Rockwell's [SDK 2.02.00 release notes](https://compatibility.rockwellautomation.com/GeneratedReleaseNote.aspx?v1=66601) require installed Studio versions appropriate to the project, supporting software, and Professional Edition or toolkit activation. This feature targets version 32 onward and requires Windows validation while Studio remains open.
 
-The [custom tools README](https://github.com/ControlZebra/ra-logix-designer-vcs-custom-tools/blob/923a9675a53637515c8a5088ff7eed41a9b3eb82/README.md) specifies SDK 2.2 or later for SDK tests. Its [command project](https://github.com/ControlZebra/ra-logix-designer-vcs-custom-tools/blob/923a9675a53637515c8a5088ff7eed41a9b3eb82/src/L5xCommands/L5xCommands.csproj) references SDK client version `2.*`. Pin and test exact client and installed service versions before release.
+The [custom tools README](https://github.com/IOFabrik/ra-logix-designer-vcs-custom-tools/blob/923a9675a53637515c8a5088ff7eed41a9b3eb82/README.md) specifies SDK 2.2 or later for SDK tests. Its [command project](https://github.com/IOFabrik/ra-logix-designer-vcs-custom-tools/blob/923a9675a53637515c8a5088ff7eed41a9b3eb82/src/L5xCommands/L5xCommands.csproj) references SDK client version `2.*`. Pin and test exact client and installed service versions before release.
 
-The upstream [MIT license](https://github.com/ControlZebra/ra-logix-designer-vcs-custom-tools/blob/923a9675a53637515c8a5088ff7eed41a9b3eb82/LICENSE) governs reused upstream source. It does not establish permission to redistribute the SDK client or installed service. Verify those terms before packaging. Loading a client from the installed SDK is an alternative that still needs a feasibility test.
+The upstream [MIT license](https://github.com/IOFabrik/ra-logix-designer-vcs-custom-tools/blob/923a9675a53637515c8a5088ff7eed41a9b3eb82/LICENSE) governs reused upstream source. It does not establish permission to redistribute the SDK client or installed service. Verify those terms before packaging. Loading a client from the installed SDK is an alternative that still needs a feasibility test.
 
 Package the helper through the current managed tools process, with a pinned version, verified artifact, hidden console behavior, and offline installer support. Determine whether a self-contained .NET package works with the actual SDK dependencies. Do not promise one executable before validating its dependency layout.
 
@@ -152,7 +152,7 @@ SDK availability, concurrent use with Studio, and client distribution remain tec
 
 1. Prove unattended export and explosion on an activated Windows machine while Studio remains open. Test the version 32 onward matrix, locked files, protected content, and large projects. Measure conversion duration and settle timeouts.
 2. Build the private conversion helper from pinned dependencies. Establish explicit inputs, structured outputs, artifact validation, cancellation, and failure classification. Resolve client packaging and preserve third-party notices.
-3. Add ControlZebra project configuration and a backend capture worker. Implement consistent copies, the running and latest-pending policy, persisted pauses, startup reconciliation, and bounded retry behavior.
+3. Add IOFabrik project configuration and a backend capture worker. Implement consistent copies, the running and latest-pending policy, persisted pauses, startup reconciliation, and bounded retry behavior.
 4. Add isolated commits, LFS handling, recoverable publication, and backend repository coordination. Integrate branch and project transitions, ACD closure confirmation, and suppression of the app's own file events.
 5. Integrate Save Changes, Undo Last Save, status, and recovery into existing providers and UI primitives. Regenerate Wails bindings for exposed Go API changes. Preserve the existing viewer scope.
 6. Package the helper according to the confirmed source and binary distribution policy. Validate the installed application end to end, including offline operation and the existing Sync workflow.

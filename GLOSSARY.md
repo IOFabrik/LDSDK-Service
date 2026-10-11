@@ -1,11 +1,11 @@
 # Automatic Studio 5000 capture
 
-ControlZebra records saved Studio 5000 projects as revisions that engineers can review through the existing project timeline.
+IOFabrik records saved Studio 5000 projects as revisions that engineers can review through the existing project timeline.
 
 ## Language
 
 **Monitored project**:
-The project currently open in ControlZebra for which the engineer has enabled automatic capture.
+The project currently open in IOFabrik for which the engineer has enabled automatic capture.
 
 **ACD project file**:
 The binary Studio 5000 project file that the engineer saves while working in Studio 5000.
@@ -20,19 +20,19 @@ The XML and text files produced by decomposing an L5X export into its project co
 An ACD saved version and the exploded project files produced from that same version.
 
 **Automatic revision**:
-A revision that ControlZebra creates from a completed capture on the engineer's selected branch.
+A revision that IOFabrik creates from a completed capture on the engineer's selected branch.
 
 **Selected branch**:
-The branch currently selected for the open project in ControlZebra.
+The branch currently selected for the open project in IOFabrik.
 
 **Running capture**:
-The saved version that ControlZebra is currently processing into an automatic revision.
+The saved version that IOFabrik is currently processing into an automatic revision.
 
 **Pending capture**:
 A saved version awaiting processing or recovery after a failed capture. Multiple pending saves combine into the latest saved version.
 
 **Conversion helper**:
-The executable that exports an ACD saved version and produces its exploded project files at ControlZebra's request.
+The executable that exports an ACD saved version and produces its exploded project files at IOFabrik's request.
 
 **Paused capture**:
 Capture that requires an engineer's action before it can continue. Reopening a project does not clear an explicit pause.
