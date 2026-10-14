@@ -100,6 +100,7 @@ public sealed class GenerationTests : IDisposable
         var next = Request("Second.ACD");
         var refused = await Run(next, new Exporter((_, _, _) => throw new Exception("must not run")));
         Assert.Equal("sdkCleanupRequired", refused.FailureCode);
+        Assert.False(refused.SdkCleanupConfirmed);
         Assert.Empty(Directory.GetFileSystemEntries(next.WorkDirectory));
     }
 

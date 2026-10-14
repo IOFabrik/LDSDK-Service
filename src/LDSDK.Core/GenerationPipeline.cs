@@ -60,6 +60,7 @@ public sealed class GenerationPipeline(ILogixExporter exporter)
         {
             Console.Error.WriteLine(error);
             var code = error is GenerationFailure failure ? failure.Code : stage + "Failed";
+            if (code == "sdkCleanupRequired") cleanupConfirmed = false;
             return new(Protocol.Version, request.OperationId, false, FailureCode: code,
                 DiagnosticReference: "diagnostics.log", SdkCleanupConfirmed: cleanupConfirmed);
         }
