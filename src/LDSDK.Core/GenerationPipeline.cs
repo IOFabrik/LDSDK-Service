@@ -1,0 +1,98 @@
+using L5xploderLib;
+using L5xploderLib.Services;
+
+namespace LDSDK.Core;
+
+public interface ILogixExporter
+{
+    // Call settled only after the SDK project was deterministically disposed.
+    Task ExportAsync(string copiedAcd, string exportedL5x, Action settled);
+}
+
+public sealed class GenerationPipeline(ILogixExporter exporter)
+{
+    public async Task<GenerateResult> RunAsync(GenerateRequest request, string operationsRoot,
+        string stateDirectory, Action<GenerateProgress> report)
+    {
+        var stage = "validate";
+        var cleanupConfirmed = true;
+        var copied = Path.Combine(request.WorkDirectory, "input.ACD");
+        var exported = Path.Combine(request.WorkDirectory, "export.L5X");
+        var output = Path.Combine(request.WorkDirectory, "output");
+        var ownsArtifacts = false;
+        try
+        {
+            GenerationPaths.ValidateRequest(request, operationsRoot);
+            using var guard = UserOperationGuard.Acquire(stateDirectory);
+            ownsArtifacts = true;
+
+            stage = "copy";
+            report(new(Protocol.Version, request.OperationId, stage));
+            // Exactly one ordinary copy; never consult the live source afterward.
+            File.Copy(request.SourceAcdPath, copied, overwrite: false);
+
+            stage = "export";
+            report(new(Protocol.Version, request.OperationId, stage));
+            guard.MarkSdkStarted(request.OperationId);
+            cleanupConfirmed = false;
+            await exporter.ExportAsync(copied, exported, () =>
+            {
+                guard.MarkSdkSettled();
+                cleanupConfirmed = true;
+            });
+            if (!cleanupConfirmed || !File.Exists(exported) || new FileInfo(exported).Length == 0)
+                throw new GenerationFailure("invalidExport", "The SDK did not produce a complete export.");
+
+            stage = "explode";
+            report(new(Protocol.Version, request.OperationId, stage));
+            using (var input = File.OpenRead(exported))
+            {
+                var persistence = PersistenceServiceFactory.Create(
+                    L5xSerializationOptions.DefaultOptions, output);
+                L5xExploder.Explode(input, L5xDefaultConfig.DefaultConfig, persistence);
+            }
+
+            RequireCompleteOutput(output);
+            return new(Protocol.Version, request.OperationId, true, output,
+                ExplodedSchemaVersion.Current.Value);
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error);
+            var code = error is GenerationFailure failure ? failure.Code : stage + "Failed";
+            return new(Protocol.Version, request.OperationId, false, FailureCode: code,
+                DiagnosticReference: "diagnostics.log", SdkCleanupConfirmed: cleanupConfirmed);
+        }
+        finally
+        {
+            // If vendor activity is uncertain, retain private files and the
+            // per-user interruption record. Never imply that process exit is idle.
+            if (ownsArtifacts && cleanupConfirmed)
+            {
+                TryDelete(copied);
+                TryDelete(exported);
+            }
+        }
+    }
+
+    public static void RequireCompleteOutput(string output)
+    {
+        var options = L5xSerializationOptions.LoadFromExplodedDir(output);
+        if (options?.SchemaVersion != ExplodedSchemaVersion.Current.Value
+            || options.Format != L5xSerializationOptions.DefaultOptions.Format
+            || options.PrettyXmlAttributes || !options.OmitExportDate || options.UnsafeSkipDependencyCheck
+            || !File.Exists(Path.Combine(output, "RSLogix5000Content", "RSLogix5000Content.xml")))
+            throw new GenerationFailure("invalidOutput", "The generated project is incomplete or incompatible.");
+        foreach (var path in Directory.EnumerateFileSystemEntries(output, "*", SearchOption.AllDirectories))
+            GenerationPaths.RequirePhysicalPath(path);
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Temporary cleanup failed: {error}");
+        }
+    }
+}

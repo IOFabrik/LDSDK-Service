@@ -1,0 +1,203 @@
+using System.Text.Json;
+using LDSDK.Core;
+using Xunit;
+
+namespace LDSDK.Core.Tests;
+
+public sealed class GenerationTests : IDisposable
+{
+    private readonly string root = Path.Combine(Path.GetTempPath(), "ldsdk-tests-" + Guid.NewGuid());
+    private string Operations => Path.Combine(root, "operations");
+    private string State => Path.Combine(root, "state");
+
+    private GenerateRequest Request(string name = "Controller.ACD")
+    {
+        Directory.CreateDirectory(Operations);
+        var source = Path.Combine(root, "source.with.dots", name);
+        Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+        File.WriteAllText(source, "original source");
+        var id = Guid.NewGuid().ToString("D");
+        var work = Path.Combine(Operations, id);
+        Directory.CreateDirectory(work);
+        return new(1, id, "exportExplode", source, work);
+    }
+
+    [Theory]
+    [InlineData("Controller.ACD", true)]
+    [InlineData("Controller.acd", true)]
+    [InlineData("Controller.AcD", true)]
+    [InlineData("Controller.BAK042.ACD", false)]
+    [InlineData("Controller.something.acd", false)]
+    [InlineData("Controller.acd.something", false)]
+    [InlineData("Controller.txt", false)]
+    [InlineData("Controller", false)]
+    [InlineData(".ACD", false)]
+    public void MatchesPhaseOneEligibility(string name, bool expected) =>
+        Assert.Equal(expected, GenerationPaths.IsEligibleName(name));
+
+    [Fact]
+    public async Task CopiesOnceAndUsesCopyAfterSourceChanges()
+    {
+        var request = Request();
+        var stages = new List<string>();
+        var exporter = new Exporter((copy, output, settled) =>
+        {
+            File.WriteAllText(request.SourceAcdPath, "later Studio save");
+            Assert.Equal("original source", File.ReadAllText(copy));
+            File.Copy(Fixture("sample_structured_text.L5X"), output);
+            settled();
+            return Task.CompletedTask;
+        });
+        var result = await new GenerationPipeline(exporter).RunAsync(request, Operations, State, p => stages.Add(p.Stage));
+        Assert.True(result.Success);
+        Assert.Equal(new[] { "copy", "export", "explode" }, stages);
+        Assert.Equal("later Studio save", File.ReadAllText(request.SourceAcdPath));
+        Assert.False(File.Exists(Path.Combine(request.WorkDirectory, "input.ACD")));
+        Assert.False(File.Exists(Path.Combine(request.WorkDirectory, "export.L5X")));
+        Assert.False(File.Exists(Path.Combine(State, "sdk-interrupted.json")));
+        Assert.NotEmpty(Directory.GetFiles(result.OutputRoot!, "*.st", SearchOption.AllDirectories));
+        var files = Directory.GetFiles(result.OutputRoot!, "*.xml", SearchOption.AllDirectories);
+        Assert.Contains(files, p => File.ReadAllText(p).Contains("Type=\"ST\""));
+        Assert.Equal(2, result.FormatVersion);
+    }
+
+    [Fact]
+    public async Task GuardRefusesCompetingRequestBeforeCopy()
+    {
+        var first = Request();
+        var second = Request("Second.ACD");
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var exporter = new Exporter(async (_, output, settled) =>
+        {
+            entered.SetResult();
+            await release.Task;
+            File.Copy(Fixture("sample_structured_text.L5X"), output);
+            settled();
+        });
+        var pending = new GenerationPipeline(exporter).RunAsync(first, Operations, State, _ => { });
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        try
+        {
+            var refused = await new GenerationPipeline(new Exporter((_, _, _) => throw new Exception("must not run")))
+                .RunAsync(second, Operations, State, _ => { });
+            Assert.Equal("busy", refused.FailureCode);
+            Assert.Empty(Directory.GetFileSystemEntries(second.WorkDirectory));
+        }
+        finally { release.SetResult(); }
+        Assert.True((await pending).Success);
+    }
+
+    [Fact]
+    public async Task UncertainSdkFailureRetainsInterruptionAndRefusesNextRequest()
+    {
+        var request = Request();
+        var failed = await Run(request, new Exporter((_, _, _) => throw new IOException("vendor failure")));
+        Assert.Equal("exportFailed", failed.FailureCode);
+        Assert.False(failed.SdkCleanupConfirmed);
+        Assert.True(File.Exists(Path.Combine(State, "sdk-interrupted.json")));
+        Assert.True(File.Exists(Path.Combine(request.WorkDirectory, "input.ACD")));
+        var next = Request("Second.ACD");
+        var refused = await Run(next, new Exporter((_, _, _) => throw new Exception("must not run")));
+        Assert.Equal("sdkCleanupRequired", refused.FailureCode);
+        Assert.Empty(Directory.GetFileSystemEntries(next.WorkDirectory));
+    }
+
+    [Fact]
+    public async Task SettledSdkFailureCleansTemporaryFiles()
+    {
+        var request = Request();
+        var result = await Run(request, new Exporter((_, _, settled) =>
+        {
+            settled();
+            throw new IOException("save failed after deterministic disposal");
+        }));
+        Assert.Equal("exportFailed", result.FailureCode);
+        Assert.True(result.SdkCleanupConfirmed);
+        Assert.False(File.Exists(Path.Combine(State, "sdk-interrupted.json")));
+        Assert.False(File.Exists(Path.Combine(request.WorkDirectory, "input.ACD")));
+    }
+
+    [Theory]
+    [InlineData("raC_Opr_HTTP_Client_no_deps.L5X", false)]
+    [InlineData("raC_Opr_HTTP_Client_deps.L5X", true)]
+    public async Task PreservesVendorProtectedDependencyChecks(string fixture, bool expected)
+    {
+        var request = Request();
+        var result = await Run(request, FixtureExporter(fixture));
+        Assert.Equal(expected, result.Success);
+        if (!expected) Assert.Equal("explodeFailed", result.FailureCode);
+        Assert.True(result.SdkCleanupConfirmed);
+        // No publication, Git actions or sibling output can occur in this helper.
+        Assert.False(Directory.Exists(Path.ChangeExtension(request.SourceAcdPath, ".preview")));
+    }
+
+    [Fact]
+    public async Task RejectsStaleArtifactsWithoutDeletingThem()
+    {
+        var request = Request();
+        var stale = Path.Combine(request.WorkDirectory, "input.ACD");
+        File.WriteAllText(stale, "do not touch");
+        var result = await Run(request, FixtureExporter("sample_structured_text.L5X"));
+        Assert.Equal("invalidWorkDirectory", result.FailureCode);
+        Assert.Equal("do not touch", File.ReadAllText(stale));
+    }
+
+    [Fact]
+    public async Task RejectsSymlinkedSourceAndWorkPaths()
+    {
+        // Windows junction behavior also needs the actual VM integration check.
+        if (OperatingSystem.IsWindows()) return;
+        var request = Request();
+        var linked = Path.Combine(root, "Linked.ACD");
+        File.CreateSymbolicLink(linked, request.SourceAcdPath);
+        var result = await Run(request with { SourceAcdPath = linked }, FixtureExporter("sample_structured_text.L5X"));
+        Assert.Equal("unsafePath", result.FailureCode);
+        var alias = Path.Combine(root, "alias");
+        Directory.CreateSymbolicLink(alias, Operations);
+        result = await Run(request with { WorkDirectory = Path.Combine(alias, request.OperationId) },
+            FixtureExporter("sample_structured_text.L5X"));
+        Assert.Equal("unsafePath", result.FailureCode);
+    }
+
+    [Fact]
+    public async Task RejectsMismatchedVersionWithoutCallingSdk()
+    {
+        var request = Request() with { ProtocolVersion = 2 };
+        var result = await Run(request, new Exporter((_, _, _) => throw new Exception("must not run")));
+        Assert.Equal("invalidRequest", result.FailureCode);
+        Assert.Empty(Directory.GetFileSystemEntries(request.WorkDirectory));
+    }
+
+    [Fact]
+    public void WritesCompleteJsonThroughRename()
+    {
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, "result.json");
+        var result = new GenerateResult(1, Guid.NewGuid().ToString("D"), false, FailureCode: "busy");
+        Protocol.WriteAtomic(path, result);
+        Assert.Equal(result, JsonSerializer.Deserialize<GenerateResult>(File.ReadAllText(path), Protocol.Json));
+        Assert.False(File.Exists(path + ".tmp"));
+    }
+
+    private Task<GenerateResult> Run(GenerateRequest request, ILogixExporter exporter) =>
+        new GenerationPipeline(exporter).RunAsync(request, Operations, State, _ => { });
+
+    private static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, "fixtures", name);
+    private static Exporter FixtureExporter(string name) => new((_, output, settled) =>
+    {
+        File.Copy(Fixture(name), output);
+        settled();
+        return Task.CompletedTask;
+    });
+
+    private sealed class Exporter(Func<string, string, Action, Task> action) : ILogixExporter
+    {
+        public Task ExportAsync(string copiedAcd, string exportedL5x, Action settled) => action(copiedAcd, exportedL5x, settled);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+    }
+}
