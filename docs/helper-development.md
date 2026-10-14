@@ -56,6 +56,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\windows\Invoke-Hel
   -ReportDirectory C:\Tests\results
 ```
 
-The script verifies all three included ACD samples, unchanged original hashes, expected output, temporary-file cleanup, source changes after copying, competing independent helper processes, Windows junction refusal and a locked-source copy failure. Its report includes timings and a SHA-256 manifest of the complete tested payload. A three-minute test bound leaves a timed-out helper alive with its operation guard; it does not pretend that killing it establishes SDK cleanup.
+The script verifies all three included ACD samples, unchanged original hashes, expected output, temporary-file cleanup, source changes after copying, competing independent helper processes, Windows junction refusal, a locked-source copy failure and refusal with an injected interruption record. It removes only that test-owned record afterward. Its report includes timings and a SHA-256 manifest of the complete tested payload. A three-minute test bound leaves a timed-out helper alive with its operation guard; it does not pretend that killing it establishes SDK cleanup.
 
 This is helper CLI coverage. It does not establish app GUI behavior, publication rollback, Git-byte preservation, Hidden attributes, normal app exit waiting, managed-tool checksums or installed release readiness. Those remain app integration and release tests.

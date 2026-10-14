@@ -110,6 +110,27 @@ try {
         Require (-not (Test-Path (Join-Path $state 'sdk-interrupted.json'))) 'Copy failure left an SDK interruption.'
         Record 'locked-source-copy-failure' $run @{sdkNotStarted=$true}
     } finally { $handle.Dispose() }
+
+    # Inject an owned record after all real SDK work settled. This tests the
+    # refusal contract; it is not an automatic SDK recovery/reset mechanism.
+    $markerPath = Join-Path $state 'sdk-interrupted.json'
+    $injectedId = [Guid]::NewGuid().ToString('D')
+    $marker = [IO.File]::Open($markerPath, 'CreateNew', 'Write', 'None')
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes((@{operationId=$injectedId; startedAtUtc=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json))
+        $marker.Write($bytes, 0, $bytes.Length)
+        $marker.Flush($true)
+    } finally { $marker.Dispose() }
+    try {
+        $run = Complete-Helper (Start-Helper (New-Request (Join-Path $FixtureDirectory 'TemperatureControl.ACD')))
+        Require ($run.result.failureCode -eq 'sdkCleanupRequired' -and -not $run.result.sdkCleanupConfirmed) 'Retained interruption did not preserve uncertain cleanup.'
+        Require (-not (Test-Path (Join-Path $run.request.workDirectory 'input.ACD'))) 'Interrupted request copied its source.'
+        Record 'interruption-record-refusal' $run @{sourceNotCopied=$true; syntheticOwnedRecord=$true; cleanupRemainsUncertain=$true}
+    } finally {
+        $owned = Get-Content -Raw $markerPath | ConvertFrom-Json
+        if ($owned.operationId -ne $injectedId) { throw 'Interruption record ownership changed; leaving it intact.' }
+        [IO.File]::Delete($markerPath)
+    }
 } catch { $failure = $_.Exception.Message }
 
 $manifest = @(Get-ChildItem -LiteralPath $HelperDirectory -File -Recurse | ForEach-Object {
