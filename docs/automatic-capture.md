@@ -1,6 +1,8 @@
 # Automatic Studio 5000 capture
 
-Status: Final scope confirmed on October 6, 2026. Implementation and release validation remain pending. This document defines the agreed feature scope and delivery plan.
+Status: Historical automatic capture design recorded on October 6, 2026. The current release plan is [implementation phases](implementation-phases.md), with workflow boundaries in [manual conversion and merge](manual-conversion-and-merge.md).
+
+The automatic monitoring, automatic revisions, and version targets below describe the earlier design, not the current phases. Phase 1 is a filename-only Generate preview dummy with no SDK process or generated files. Later conversion is explicitly requested; supported SDK/Studio versions and Q21, Q22, and Q23 remain undecided. This historical document does not settle those decisions or define a current installed release gate.
 
 ## Purpose
 
