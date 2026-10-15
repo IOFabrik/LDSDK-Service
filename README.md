@@ -1,10 +1,12 @@
 # LDSDK Service
 
-Design for manual Studio 5000 project conversion and managed merges in [IOFabrik](https://github.com/IOFabrik/IOFabrik-CE).
+Private manual Studio 5000 conversion helper and designs for [IOFabrik](https://github.com/IOFabrik/IOFabrik-CE).
 
 Phase 1 provides filename eligibility and a dummy **Generate preview** action in both file-browser layouts. It starts no SDK process and generates no files. Later phases plan explicit conversion, representation-aware saves, verified merges, and recovery management.
 
-This repository is private. Its original implementation is closed source. It currently contains design documents and ACD examples, with no executable or SDK binaries. The [implementation phases](docs/implementation-phases.md) describe release requirements, not completed releases; Phase 1 still requires installed Windows x64 verification. Conversion policies and supported SDK/Studio versions remain undecided.
+This repository is private. Its original implementation is closed source. The first manual-generation implementation slice provides a noninteractive Windows x64 copy/export/explode helper, SDK-free behavioral tests and a Windows SDK smoke-test script. It does not publish generated files, wire the app menu or ship an installer. The [implementation phases](docs/implementation-phases.md) describe release requirements, not completed releases.
+
+See [building and testing the helper](docs/helper-development.md). The public protocol and app-side validator belong to the IOFabrik app repository. The helper uses vendor revision `923a9675a53637515c8a5088ff7eed41a9b3eb82` and exact SDK client version `2.1.974`; tested compatibility is recorded separately from release support.
 
 - [Implementation phases](docs/implementation-phases.md)
 - [Manual conversion and merge design](docs/manual-conversion-and-merge.md)
@@ -16,4 +18,4 @@ This repository is private. Its original implementation is closed source. It cur
 
 The design draws on the [IOFabrik fork of Rockwell's custom tools](https://github.com/IOFabrik/ra-logix-designer-vcs-custom-tools). No MIT or other open source license is granted for this repository's original implementation. Reused third-party source retains its own license and notices. SDK binary redistribution requires separate verification before packaging.
 
-App orchestration, UI, Git integration, the public protocol schema, and installer integration belong in the public IOFabrik app repository. The helper source stays private. The first SDK release plans to include its compiled executable in the normal Windows installer after packaging and redistribution checks pass. Phase 1 needs no SDK or helper payload.
+App orchestration, UI, Git integration, the public protocol contract, and installer integration belong in the public IOFabrik app repository. The helper source stays private. The first SDK release plans to include its compiled executable in the normal Windows installer after packaging and redistribution checks pass. Phase 1 needs no SDK or helper payload.

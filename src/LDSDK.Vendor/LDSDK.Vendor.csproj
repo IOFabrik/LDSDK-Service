@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Compile the pinned, unmodified library sources. This wrapper owns its
+       restore lock and build output without modifying the vendor checkout. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>L5xploderLib</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../vendor/custom-tools/src/L5xploderLib/**/*.cs"
+             Exclude="../../vendor/custom-tools/src/L5xploderLib/obj/**;../../vendor/custom-tools/src/L5xploderLib/bin/**" />
+    <PackageReference Include="YamlDotNet" Version="[18.1.0]" />
+  </ItemGroup>
+</Project>

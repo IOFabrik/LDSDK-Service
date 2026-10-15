@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Version>0.1.0</Version>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../LDSDK.Core/LDSDK.Core.csproj" />
+    <PackageReference Include="RockwellAutomation.LogixDesigner.CSClient" Version="[2.1.974]" />
+  </ItemGroup>
+  <!-- The SDK package's build-only copy target omits this from publish output. -->
+  <ItemGroup>
+    <Content Include="$(NuGetPackageRoot)rockwellautomation.logixdesigner.csclient/2.1.974/FtspAdapter/FtspAdapter.exe"
+             Link="FtspAdapter.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../vendor/custom-tools/LICENSE" Link="notices/custom-tools-LICENSE.txt"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

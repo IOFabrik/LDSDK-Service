@@ -1,0 +1,3 @@
+[submodule "vendor/custom-tools"]
+	path = vendor/custom-tools
+	url = https://github.com/IOFabrik/ra-logix-designer-vcs-custom-tools.git
