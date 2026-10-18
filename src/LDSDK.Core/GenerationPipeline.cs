@@ -1,5 +1,6 @@
 using L5xploderLib;
 using L5xploderLib.Services;
+using System.Security.Cryptography;
 
 namespace LDSDK.Core;
 
@@ -28,8 +29,13 @@ public sealed class GenerationPipeline(ILogixExporter exporter)
 
             stage = "copy";
             report(new(Protocol.Version, request.OperationId, stage));
-            // Exactly one ordinary copy; never consult the live source afterward.
-            File.Copy(request.SourceAcdPath, copied, overwrite: false);
+            // Deny concurrent writes/replacement only while capturing the source.
+            // Studio may save again during the long export; provenance identifies
+            // this private copy, never the later live file.
+            using (var input = new FileStream(request.SourceAcdPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (var snapshot = new FileStream(copied, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                input.CopyTo(snapshot);
+            var source = HashFile(copied);
 
             stage = "export";
             report(new(Protocol.Version, request.OperationId, stage));
@@ -42,6 +48,8 @@ public sealed class GenerationPipeline(ILogixExporter exporter)
             });
             if (!cleanupConfirmed || !File.Exists(exported) || new FileInfo(exported).Length == 0)
                 throw new GenerationFailure("invalidExport", "The SDK did not produce a complete export.");
+            if (HashFile(copied) != source)
+                throw new GenerationFailure("sourceChanged", "The private source changed during export.");
 
             stage = "explode";
             report(new(Protocol.Version, request.OperationId, stage));
@@ -53,8 +61,12 @@ public sealed class GenerationPipeline(ILogixExporter exporter)
             }
 
             RequireCompleteOutput(output);
+            var files = Directory.EnumerateFiles(output, "*", SearchOption.AllDirectories)
+                .Select(file => (Path: Path.GetRelativePath(output, file).Replace('\\', '/'), Digest: HashFile(file)))
+                .OrderBy(file => file.Path, StringComparer.Ordinal)
+                .Select(file => new GeneratedFile(file.Path, file.Digest.Sha256, file.Digest.SizeBytes)).ToArray();
             return new(Protocol.Version, request.OperationId, true, output,
-                ExplodedSchemaVersion.Current.Value);
+                ExplodedSchemaVersion.Current.Value, Source: source, Files: files);
         }
         catch (Exception error)
         {
@@ -74,6 +86,13 @@ public sealed class GenerationPipeline(ILogixExporter exporter)
                 TryDelete(exported);
             }
         }
+    }
+
+    public static FileDigest HashFile(string path)
+    {
+        using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var size = input.Length;
+        return new(Convert.ToHexStringLower(SHA256.HashData(input)), size);
     }
 
     public static void RequireCompleteOutput(string output)

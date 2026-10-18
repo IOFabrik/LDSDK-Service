@@ -14,7 +14,7 @@ function New-Request([string]$source) {
     $id = [Guid]::NewGuid().ToString('D')
     $work = Join-Path $state ('operations\' + $id)
     New-Item -ItemType Directory -Path $work -Force | Out-Null
-    $request = @{protocolVersion=1; operationId=$id; operation='exportExplode'; sourceAcdPath=$source; workDirectory=$work}
+    $request = @{protocolVersion=2; operationId=$id; operation='exportExplode'; sourceAcdPath=$source; workDirectory=$work}
     [IO.File]::WriteAllText((Join-Path $work 'request.json'), ($request | ConvertTo-Json))
     return $request
 }
@@ -61,6 +61,14 @@ try {
         $run = Complete-Helper (Start-Helper (New-Request $source))
         Require ($run.exitCode -eq 0 -and $run.result.success) ('Conversion failed for ' + $sample)
         Require $run.result.sdkCleanupConfirmed 'SDK cleanup was not confirmed.'
+        Require ($run.result.source.sha256 -eq $before) 'Provenance does not identify the exported source.'
+        Require ($run.result.source.sizeBytes -eq (Get-Item -LiteralPath $source).Length) 'Wrong source size.'
+        Require (@($run.result.files).Count -eq @(Get-ChildItem $run.result.outputRoot -File -Recurse).Count) 'Incomplete output inventory.'
+        foreach ($file in $run.result.files) {
+            $generated = Join-Path $run.result.outputRoot $file.path
+            Require ((Get-FileHash -Algorithm SHA256 -LiteralPath $generated).Hash -eq $file.sha256) ('Wrong output hash: ' + $file.path)
+            Require ((Get-Item -LiteralPath $generated).Length -eq $file.sizeBytes) ('Wrong output size: ' + $file.path)
+        }
         Require ($before -eq (Get-FileHash -Algorithm SHA256 -LiteralPath $source).Hash) 'Original source changed.'
         Require (-not (Test-Path (Join-Path $run.request.workDirectory 'input.ACD'))) 'Temporary ACD remained after success.'
         Require (-not (Test-Path (Join-Path $run.request.workDirectory 'export.L5X'))) 'Temporary L5X remained after success.'
@@ -88,6 +96,7 @@ try {
     Record 'cross-process-busy' $second @{sourceNotCopied=$true}
     $completed = Complete-Helper $first
     Require $completed.result.success 'Source change invalidated conversion from the copied input.'
+    Require ($completed.result.source.sha256 -eq (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $FixtureDirectory 'TemperatureControl.ACD')).Hash) 'Provenance followed the later live source.'
     Record 'source-changed-after-copy' $completed @{completedFromCopy=$true}
 
     # A Windows junction must be refused before SDK use.
