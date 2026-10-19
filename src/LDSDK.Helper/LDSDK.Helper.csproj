@@ -2,18 +2,34 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
-    <Version>0.1.0</Version>
+    <Version>0.3.0</Version>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../LDSDK.Core/LDSDK.Core.csproj" />
     <PackageReference Include="RockwellAutomation.LogixDesigner.CSClient" Version="[2.1.974]" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(LdsdkSigningKeyFile)" LogicalName="LDSDK.SigningSeed" Condition="'$(LdsdkSigningKeyFile)' != ''" />
+  </ItemGroup>
+  <!-- A product key is required even for local helper builds. SDK-free core
+       tests inject their own signer and never build this executable. -->
+  <Target Name="RequireProductSigningKey" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(LdsdkSigningKeyFile)' == '' Or !Exists('$(LdsdkSigningKeyFile)')"
+           Text="Supply LdsdkSigningKeyFile from the private release credential store." />
+    <GetFileHash Files="$(LdsdkSigningKeyFile)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ProductSigningSeedHash" />
+    </GetFileHash>
+    <Error Condition="'$(ProductSigningSeedHash)' != 'C5AB72DF5DE9182BCF1C04EAF777A6727D5B110F2E940B1B601AFED770687B91'"
+           Text="The signing credential is not the approved product key. Test keys cannot build a product helper." />
+  </Target>
   <!-- The SDK package's build-only copy target omits this from publish output. -->
   <ItemGroup>
     <Content Include="$(NuGetPackageRoot)rockwellautomation.logixdesigner.csclient/2.1.974/FtspAdapter/FtspAdapter.exe"
              Link="FtspAdapter.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../vendor/custom-tools/LICENSE" Link="notices/custom-tools-LICENSE.txt"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(NuGetPackageRoot)bouncycastle.cryptography/2.7.0/LICENSE.md" Link="notices/BouncyCastle-LICENSE.md"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
