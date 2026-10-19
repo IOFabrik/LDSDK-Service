@@ -49,7 +49,7 @@ public sealed class GenerationTests : IDisposable
             settled();
             return Task.CompletedTask;
         });
-        var result = await new GenerationPipeline(exporter).RunAsync(request, Operations, State, p => stages.Add(p.Stage));
+        var result = await new GenerationPipeline(exporter, SigningTests.Signer()).RunAsync(request, Operations, State, p => stages.Add(p.Stage));
         Assert.True(result.Success);
         Assert.Equal(new[] { "copy", "export", "explode" }, stages);
         Assert.Equal("later Studio save", File.ReadAllText(request.SourceAcdPath));
@@ -59,12 +59,13 @@ public sealed class GenerationTests : IDisposable
         Assert.NotEmpty(Directory.GetFiles(result.OutputRoot!, "*.st", SearchOption.AllDirectories));
         var files = Directory.GetFiles(result.OutputRoot!, "*.xml", SearchOption.AllDirectories);
         Assert.Contains(files, p => File.ReadAllText(p).Contains("Type=\"ST\""));
-        Assert.Equal(2, result.FormatVersion);
-        Assert.Equal(expectedSource, result.Source);
-        Assert.NotNull(result.Files);
-        Assert.Equal(result.Files.Select(f => f.Path).Order(StringComparer.Ordinal), result.Files.Select(f => f.Path));
-        Assert.Equal(Directory.GetFiles(result.OutputRoot!, "*", SearchOption.AllDirectories).Length, result.Files.Count);
-        foreach (var file in result.Files)
+        Assert.NotNull(result.Manifest);
+        Assert.Equal(2, result.Manifest.Generator.FormatVersion);
+        Assert.Equal(expectedSource, new FileDigest(result.Manifest.Source.Sha256, result.Manifest.Source.SizeBytes));
+        Assert.NotNull(result.Manifest!.Files);
+        Assert.Equal(result.Manifest!.Files.Select(f => f.Path).Order(StringComparer.Ordinal), result.Manifest!.Files.Select(f => f.Path));
+        Assert.Equal(Directory.GetFiles(result.OutputRoot!, "*", SearchOption.AllDirectories).Length, result.Manifest!.Files.Count);
+        foreach (var file in result.Manifest!.Files)
             Assert.Equal(GenerationPipeline.HashFile(Path.Combine(result.OutputRoot!, file.Path)), new FileDigest(file.Sha256, file.SizeBytes));
     }
 
@@ -82,8 +83,7 @@ public sealed class GenerationTests : IDisposable
         Assert.False(result.Success);
         Assert.Equal("sourceChanged", result.FailureCode);
         Assert.True(result.SdkCleanupConfirmed);
-        Assert.Null(result.Source);
-        Assert.Null(result.Files);
+        Assert.Null(result.Manifest);
     }
 
     [Fact]
@@ -100,11 +100,11 @@ public sealed class GenerationTests : IDisposable
             File.Copy(Fixture("sample_structured_text.L5X"), output);
             settled();
         });
-        var pending = new GenerationPipeline(exporter).RunAsync(first, Operations, State, _ => { });
+        var pending = new GenerationPipeline(exporter, SigningTests.Signer()).RunAsync(first, Operations, State, _ => { });
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         try
         {
-            var refused = await new GenerationPipeline(new Exporter((_, _, _) => throw new Exception("must not run")))
+            var refused = await new GenerationPipeline(new Exporter((_, _, _) => throw new Exception("must not run")), SigningTests.Signer())
                 .RunAsync(second, Operations, State, _ => { });
             Assert.Equal("busy", refused.FailureCode);
             Assert.Empty(Directory.GetFileSystemEntries(second.WorkDirectory));
@@ -207,7 +207,7 @@ public sealed class GenerationTests : IDisposable
     }
 
     private Task<GenerateResult> Run(GenerateRequest request, ILogixExporter exporter) =>
-        new GenerationPipeline(exporter).RunAsync(request, Operations, State, _ => { });
+        new GenerationPipeline(exporter, SigningTests.Signer()).RunAsync(request, Operations, State, _ => { });
 
     private static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, "fixtures", name);
     private static Exporter FixtureExporter(string name) => new((_, output, settled) =>

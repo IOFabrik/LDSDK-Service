@@ -1,6 +1,6 @@
 # Build and test the manual-generation helper
 
-The helper is a private conversion worker. Protocol v2 (helper 0.2.0) reports the SHA-256 and byte size of the private ACD snapshot actually exported, plus a sorted complete output inventory. The app independently verifies these bytes and writes its pairing manifest. Its app-facing contract and validator are maintained in `IOFabrik/IOFabrik-CE`, under `internal/ldsdkprotocol` and `docs/technical/infrastructure/LDSDK Helper Protocol.md`.
+The helper is a private conversion worker. Protocol v3 (helper 0.3.0) returns a schema-2 Ed25519-signed manifest identifying the private ACD actually exported, its complete sorted output inventory, configuration and generator identity. The helper writes the prescribed `.gitattributes` and authenticates it with the generated files. The app verifies signature and bytes, sets only the mutable source locator, and publishes the record. The public contract, canonical signing format, reference vectors and verifier live in `IOFabrik/IOFabrik-CE`, under `internal/acdpair`, `internal/ldsdkprotocol`, and `docs/technical/infrastructure/Signed Preview Format.md`. There is no unsigned fallback or legacy-manifest migration.
 
 ## Scope
 
@@ -15,6 +15,7 @@ The agreed manual MVP uses repository-local inputs, one active operation without
 - `vendor/custom-tools` is a Git submodule pinned to `923a9675a53637515c8a5088ff7eed41a9b3eb82`.
 - `LDSDK.Vendor.csproj` compiles the unmodified `L5xploderLib` sources with their original target framework and exact `YamlDotNet` dependency. This wrapper owns the dependency lock and build directories, leaving upstream source unchanged.
 - `RockwellAutomation.LogixDesigner.CSClient` is pinned to `2.1.974`. Obtain that package from a licensed local SDK installation; it is not committed here or assumed to be on public NuGet.
+- `BouncyCastle.Cryptography` is pinned to `2.7.0` for pure, deterministic Ed25519 signing. Its MIT notice is included in published output. Go verification uses the standard library.
 - NuGet lock files pin transitive package versions and content hashes. Restore in locked mode for repeatable builds.
 - `global.json` selects .NET SDK `10.0.112` with patch roll-forward. The framework-dependent Windows build requires an installed .NET 10 runtime.
 
@@ -31,10 +32,16 @@ dotnet restore src/LDSDK.Helper/LDSDK.Helper.csproj --locked-mode \
   --source /absolute/path/to/local-sdk-feed \
   --source https://api.nuget.org/v3/index.json
 dotnet publish src/LDSDK.Helper/LDSDK.Helper.csproj --no-restore \
-  -c Release -r win-x64 --self-contained false -o artifacts/publish/win-x64
+  -c Release -r win-x64 --self-contained false \
+  -p:LdsdkSigningKeyFile=/private/temporary/signing-seed.bin \
+  -o artifacts/publish/win-x64
 ```
 
-Transfer the entire published directory, including `FtspAdapter.exe` and `notices/custom-tools-LICENSE.txt`. The SDK package's own build target alone does not include its adapter in publish output, so the helper project explicitly includes it. A single executable is insufficient. Client/runtime redistribution terms and offline installer integration are not established by a successful local publish.
+Every helper executable build requires `LdsdkSigningKeyFile`, a raw 32-byte Ed25519 seed staged privately from the release credential store. The build compares its SHA-256 with the approved product fingerprint in the helper project and embeds it as `LDSDK.SigningSeed`. Missing or different credentials fail the build, including the published RFC test credential. Keep the staged file outside source and remove it after building. Never print its contents or place it in command arguments, build logs, docs, scripts, or source control. The public app contains only the matching public key. The seed is present in the distributed private helper binary; extraction and patched binaries are explicitly outside the threat model.
+
+On rotation, provision a new credential securely, update the approved fingerprint and public verifier trust together, retain old public keys for historical verification, and update the pinned helper payload. Revocation is an explicit app trust-policy update; offline users receive it through an app update. Never substitute a test key for a missing release key. SDK-free tests inject their signer without building the helper executable.
+
+Transfer the entire published directory, including `FtspAdapter.exe` and both notices under `notices/`. The SDK package's own build target alone does not include its adapter in publish output, so the helper project explicitly includes it. A single executable is insufficient. Client/runtime redistribution terms and offline installer integration are not established by a successful local publish.
 
 ## SDK-free tests
 

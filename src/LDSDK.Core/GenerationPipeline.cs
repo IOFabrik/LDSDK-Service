@@ -1,6 +1,7 @@
 using L5xploderLib;
 using L5xploderLib.Services;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace LDSDK.Core;
 
@@ -10,7 +11,7 @@ public interface ILogixExporter
     Task ExportAsync(string copiedAcd, string exportedL5x, Action settled);
 }
 
-public sealed class GenerationPipeline(ILogixExporter exporter)
+public sealed class GenerationPipeline(ILogixExporter exporter, ManifestSigner signer)
 {
     public async Task<GenerateResult> RunAsync(GenerateRequest request, string operationsRoot,
         string stateDirectory, Action<GenerateProgress> report)
@@ -61,12 +62,13 @@ public sealed class GenerationPipeline(ILogixExporter exporter)
             }
 
             RequireCompleteOutput(output);
+            File.WriteAllText(Path.Combine(output, ".gitattributes"), ManifestSigner.Attributes, new UTF8Encoding(false));
             var files = Directory.EnumerateFiles(output, "*", SearchOption.AllDirectories)
                 .Select(file => (Path: Path.GetRelativePath(output, file).Replace('\\', '/'), Digest: HashFile(file)))
-                .OrderBy(file => file.Path, StringComparer.Ordinal)
+                // UTF-8 byte order matches the Go verifier, including non-BMP names.
+                .OrderBy(file => Convert.ToHexString(Encoding.UTF8.GetBytes(file.Path)), StringComparer.Ordinal)
                 .Select(file => new GeneratedFile(file.Path, file.Digest.Sha256, file.Digest.SizeBytes)).ToArray();
-            return new(Protocol.Version, request.OperationId, true, output,
-                ExplodedSchemaVersion.Current.Value, Source: source, Files: files);
+            return new(Protocol.Version, request.OperationId, true, output, Manifest: signer.Sign(source, files));
         }
         catch (Exception error)
         {
