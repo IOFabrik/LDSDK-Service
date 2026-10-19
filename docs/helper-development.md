@@ -1,6 +1,6 @@
 # Build and test the manual-generation helper
 
-The initial implementation is a private conversion worker, not a shipped app feature. Its app-facing contract and validator are maintained in `IOFabrik/IOFabrik-CE`, under `internal/ldsdkprotocol` and `docs/technical/infrastructure/LDSDK Helper Protocol.md`.
+The helper is a private conversion worker. Protocol v2 (helper 0.2.0) reports the SHA-256 and byte size of the private ACD snapshot actually exported, plus a sorted complete output inventory. The app independently verifies these bytes and writes its pairing manifest. Its app-facing contract and validator are maintained in `IOFabrik/IOFabrik-CE`, under `internal/ldsdkprotocol` and `docs/technical/infrastructure/LDSDK Helper Protocol.md`.
 
 ## Scope
 
@@ -59,3 +59,5 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\windows\Invoke-Hel
 The script verifies all three included ACD samples, unchanged original hashes, expected output, temporary-file cleanup, source changes after copying, competing independent helper processes, Windows junction refusal, a locked-source copy failure and refusal with an injected interruption record. It removes only that test-owned record afterward. Its report includes timings and a SHA-256 manifest of the complete tested payload. A three-minute test bound leaves a timed-out helper alive with its operation guard; it does not pretend that killing it establishes SDK cleanup.
 
 This is helper CLI coverage. It does not establish app GUI behavior, publication rollback, Git-byte preservation, Hidden attributes, normal app exit waiting, managed-tool checksums or installed release readiness. Those remain app integration and release tests.
+
+Source capture opens the live ACD with `FileShare.Read` for the duration of copying, then releases it before SDK export. The private copy is hashed before export and checked again after confirmed SDK cleanup. A modified private copy returns `sourceChanged` without provenance/output. This does not lock Studio during the long export; later live saves are distinct snapshots. Windows/Studio race coverage must accompany deployment.

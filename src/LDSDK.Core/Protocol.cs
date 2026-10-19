@@ -5,8 +5,8 @@ namespace LDSDK.Core;
 
 public static class Protocol
 {
-    public const int Version = 1;
-    public const string HelperVersion = "0.1.0";
+    public const int Version = 2;
+    public const string HelperVersion = "0.2.0";
     public const string VendorRevision = "923a9675a53637515c8a5088ff7eed41a9b3eb82";
     public static readonly JsonSerializerOptions Json = new()
     {
@@ -43,7 +43,12 @@ public sealed record GenerateResult(
     string VendorRevision = Protocol.VendorRevision,
     string? FailureCode = null,
     string? DiagnosticReference = null,
-    bool SdkCleanupConfirmed = true);
+    bool SdkCleanupConfirmed = true,
+    FileDigest? Source = null,
+    IReadOnlyList<GeneratedFile>? Files = null);
+
+public sealed record FileDigest(string Sha256, long SizeBytes);
+public sealed record GeneratedFile(string Path, string Sha256, long SizeBytes);
 
 public sealed record GenerateProgress(int ProtocolVersion, string OperationId, string Stage);
 

@@ -19,7 +19,7 @@ public sealed class GenerationTests : IDisposable
         var id = Guid.NewGuid().ToString("D");
         var work = Path.Combine(Operations, id);
         Directory.CreateDirectory(work);
-        return new(1, id, "exportExplode", source, work);
+        return new(Protocol.Version, id, "exportExplode", source, work);
     }
 
     [Theory]
@@ -39,6 +39,7 @@ public sealed class GenerationTests : IDisposable
     public async Task CopiesOnceAndUsesCopyAfterSourceChanges()
     {
         var request = Request();
+        var expectedSource = GenerationPipeline.HashFile(request.SourceAcdPath);
         var stages = new List<string>();
         var exporter = new Exporter((copy, output, settled) =>
         {
@@ -59,6 +60,30 @@ public sealed class GenerationTests : IDisposable
         var files = Directory.GetFiles(result.OutputRoot!, "*.xml", SearchOption.AllDirectories);
         Assert.Contains(files, p => File.ReadAllText(p).Contains("Type=\"ST\""));
         Assert.Equal(2, result.FormatVersion);
+        Assert.Equal(expectedSource, result.Source);
+        Assert.NotNull(result.Files);
+        Assert.Equal(result.Files.Select(f => f.Path).Order(StringComparer.Ordinal), result.Files.Select(f => f.Path));
+        Assert.Equal(Directory.GetFiles(result.OutputRoot!, "*", SearchOption.AllDirectories).Length, result.Files.Count);
+        foreach (var file in result.Files)
+            Assert.Equal(GenerationPipeline.HashFile(Path.Combine(result.OutputRoot!, file.Path)), new FileDigest(file.Sha256, file.SizeBytes));
+    }
+
+    [Fact]
+    public async Task RejectsPrivateSourceMutationDuringExport()
+    {
+        var request = Request();
+        var result = await Run(request, new Exporter((copy, output, settled) =>
+        {
+            File.WriteAllText(copy, "mutated by exporter");
+            File.Copy(Fixture("sample_structured_text.L5X"), output);
+            settled();
+            return Task.CompletedTask;
+        }));
+        Assert.False(result.Success);
+        Assert.Equal("sourceChanged", result.FailureCode);
+        Assert.True(result.SdkCleanupConfirmed);
+        Assert.Null(result.Source);
+        Assert.Null(result.Files);
     }
 
     [Fact]
@@ -164,7 +189,7 @@ public sealed class GenerationTests : IDisposable
     [Fact]
     public async Task RejectsMismatchedVersionWithoutCallingSdk()
     {
-        var request = Request() with { ProtocolVersion = 2 };
+        var request = Request() with { ProtocolVersion = Protocol.Version + 1 };
         var result = await Run(request, new Exporter((_, _, _) => throw new Exception("must not run")));
         Assert.Equal("invalidRequest", result.FailureCode);
         Assert.Empty(Directory.GetFileSystemEntries(request.WorkDirectory));
@@ -175,7 +200,7 @@ public sealed class GenerationTests : IDisposable
     {
         Directory.CreateDirectory(root);
         var path = Path.Combine(root, "result.json");
-        var result = new GenerateResult(1, Guid.NewGuid().ToString("D"), false, FailureCode: "busy");
+        var result = new GenerateResult(Protocol.Version, Guid.NewGuid().ToString("D"), false, FailureCode: "busy");
         Protocol.WriteAtomic(path, result);
         Assert.Equal(result, JsonSerializer.Deserialize<GenerateResult>(File.ReadAllText(path), Protocol.Json));
         Assert.False(File.Exists(path + ".tmp"));
