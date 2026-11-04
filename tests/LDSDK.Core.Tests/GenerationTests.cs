@@ -55,7 +55,6 @@ public sealed class GenerationTests : IDisposable
         Assert.Equal("later Studio save", File.ReadAllText(request.SourceAcdPath));
         Assert.False(File.Exists(Path.Combine(request.WorkDirectory, "input.ACD")));
         Assert.False(File.Exists(Path.Combine(request.WorkDirectory, "export.L5X")));
-        Assert.False(File.Exists(Path.Combine(State, "sdk-interrupted.json")));
         Assert.NotEmpty(Directory.GetFiles(result.OutputRoot!, "*.st", SearchOption.AllDirectories));
         var files = Directory.GetFiles(result.OutputRoot!, "*.xml", SearchOption.AllDirectories);
         Assert.Contains(files, p => File.ReadAllText(p).Contains("Type=\"ST\""));
@@ -120,26 +119,10 @@ public sealed class GenerationTests : IDisposable
         var failed = await Run(request, new Exporter((_, _, _) => throw new IOException("vendor failure")));
         Assert.Equal("exportFailed", failed.FailureCode);
         Assert.False(failed.SdkCleanupConfirmed);
-        Assert.False(File.Exists(Path.Combine(State, "sdk-interrupted.json")));
         Assert.True(File.Exists(Path.Combine(request.WorkDirectory, "input.ACD")));
         var next = Request("Second.ACD");
-        // A previous v3 helper can leave both files when it terminates mid-write.
-        File.WriteAllText(Path.Combine(State, "sdk-interrupted.json"), "{}");
-        File.WriteAllText(Path.Combine(State, "sdk-interrupted.json.tmp"), "{");
         var retry = await Run(next, FixtureExporter("sample_structured_text.L5X"));
         Assert.True(retry.Success, retry.FailureCode);
-        Assert.False(File.Exists(Path.Combine(State, "sdk-interrupted.json")));
-    }
-
-    [Fact]
-    public async Task UnremovableLegacyRecordDoesNotBlockNewHelper()
-    {
-        // A directory cannot be removed by File.Delete on either platform.
-        var marker = Path.Combine(State, "sdk-interrupted.json");
-        Directory.CreateDirectory(marker);
-        var result = await Run(Request(), FixtureExporter("sample_structured_text.L5X"));
-        Assert.True(result.Success, result.FailureCode);
-        Assert.True(Directory.Exists(marker));
     }
 
     [Fact]
@@ -153,7 +136,6 @@ public sealed class GenerationTests : IDisposable
         }));
         Assert.Equal("exportFailed", result.FailureCode);
         Assert.True(result.SdkCleanupConfirmed);
-        Assert.False(File.Exists(Path.Combine(State, "sdk-interrupted.json")));
         Assert.False(File.Exists(Path.Combine(request.WorkDirectory, "input.ACD")));
     }
 

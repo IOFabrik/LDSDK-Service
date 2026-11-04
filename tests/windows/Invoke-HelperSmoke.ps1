@@ -49,7 +49,7 @@ function Start-Helper($request, [switch]$WaitForExport) {
 
 function Complete-Helper($run) {
     # A test timeout does not prove SDK cleanup. Leave the helper and its guard
-    # intact instead of killing unrelated vendor work or clearing its marker.
+    # intact so a test timeout cannot interrupt unrelated vendor work.
     if (-not $run.process.WaitForExit(180000)) { throw 'Helper test exceeded three minutes; inspect the still-running operation.' }
     $elapsed = ([DateTime]::UtcNow - $run.started).TotalSeconds
     $out = $run.prefix + $run.stdout.Result
@@ -68,46 +68,8 @@ function Record([string]$name, $run, $extra) {
     Write-Output ($name + ': passed (' + [Math]::Round($run.seconds, 2) + ' seconds)')
 }
 
-function Test-LegacyRetry {
-    # Model upgrading after an interrupted helper. A free live lock admits the next request.
-    $markerPath = Join-Path $state 'sdk-interrupted.json'
-    $owner = [Guid]::NewGuid().ToString('D')
-    $payload = @{operationId=$owner; startedAtUtc=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json -Compress
-    $lockPath = Join-Path $state 'sdk.lock'
-    $lock = [IO.File]::Open($lockPath, 'Open', 'ReadWrite', 'None')
-    try {
-        $temporary = Join-Path $state ("smoke-" + $owner + ".tmp")
-        try {
-            [IO.File]::WriteAllText($temporary, $payload)
-            [IO.File]::Move($temporary, $markerPath)
-        } finally { [IO.File]::Delete($temporary) }
-    } finally { $lock.Dispose() }
-    try {
-        $run = Complete-Helper (Start-Helper (New-Request (Join-Path $FixtureDirectory 'TemperatureControl.ACD')))
-        Require $run.result.success 'Previous interruption blocked the next request.'
-        Require (-not (Test-Path $markerPath)) 'Completed retry left an interruption record.'
-        Record 'retry-after-interruption' $run @{syntheticOwnedRecord=$true}
-    } finally {
-        if ([IO.File]::Exists($markerPath)) {
-            try {
-                $lock = [IO.File]::Open($lockPath, 'Open', 'ReadWrite', 'None')
-                try {
-                    if ([IO.File]::Exists($markerPath) -and [IO.File]::ReadAllText($markerPath) -ceq $payload) {
-                        [IO.File]::Delete($markerPath)
-                    }
-                } finally { $lock.Dispose() }
-            } catch {
-                Write-Warning 'Could not retire the test marker under the live SDK lock. Inspect the original test failure and marker ownership before cleanup.'
-            }
-        }
-    }
-}
-
 $failure = $null
 try {
-    foreach ($name in @('app-inflight.json','sdk-interrupted.json','sdk-interrupted.json.tmp')) {
-        Require (-not (Test-Path -LiteralPath (Join-Path $state $name))) 'Resolve existing preview state before running the helper smoke test.'
-    }
     foreach ($sample in @('TemperatureControl.ACD','Equipment_Phase_Sequencer.ACD','Delta_4_axis_PICK_PLACE_with_Orient.ACD')) {
         $source = Join-Path $FixtureDirectory $sample
         $before = (Get-FileHash -Algorithm SHA256 -LiteralPath $source).Hash
@@ -161,18 +123,16 @@ try {
         Record 'windows-junction-refusal' $run @{sourceNotCopied=$true}
     } finally { [IO.Directory]::Delete($junction) }
 
-    # Copy errors happen before SDK entry and must leave its interruption guard clear.
+    # A locked source must fail before export.
     $locked = Join-Path $ReportDirectory 'Locked.ACD'
     Copy-Item (Join-Path $FixtureDirectory 'TemperatureControl.ACD') $locked
     $handle = [IO.File]::Open($locked, 'Open', 'ReadWrite', 'None')
     try {
         $run = Complete-Helper (Start-Helper (New-Request $locked))
         Require ($run.result.failureCode -eq 'copyFailed') 'Locked source did not report a copy failure.'
-        Require (-not (Test-Path (Join-Path $state 'sdk-interrupted.json'))) 'Copy failure left an SDK interruption.'
+        Require ($run.stages -notcontains 'export') 'A locked source reached the SDK export stage.'
         Record 'locked-source-copy-failure' $run @{sdkNotStarted=$true}
     } finally { $handle.Dispose() }
-
-    Test-LegacyRetry
 
 } catch { $failure = $_.Exception.Message }
 

@@ -17,33 +17,13 @@ public sealed class UserOperationGuard : IDisposable
         GenerationPaths.RequirePhysicalPath(stateDirectory);
         var lockPath = Path.Combine(stateDirectory, "sdk.lock");
         if (File.Exists(lockPath)) GenerationPaths.RequirePhysicalPath(lockPath);
-        FileStream handle;
         try
         {
-            handle = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            return new UserOperationGuard(new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None));
         }
         catch (IOException)
         {
             throw new GenerationFailure("busy", "Another preview operation is active.");
-        }
-        var legacyMarker = Path.Combine(stateDirectory, "sdk-interrupted.json");
-        // Holding the share-denying handle proves the previous helper has
-        // exited. Its private diagnostics may remain, but cannot veto a retry.
-        TryRetireLegacyMarker(legacyMarker);
-        TryRetireLegacyMarker(legacyMarker + ".tmp");
-        return new UserOperationGuard(handle);
-    }
-
-    private static void TryRetireLegacyMarker(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            // Only older helpers consult these files. Keep going with the live lock.
-            Console.Error.WriteLine($"Could not retire a legacy SDK record: {error.Message}");
         }
     }
 
