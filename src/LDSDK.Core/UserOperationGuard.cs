@@ -5,12 +5,10 @@ namespace LDSDK.Core;
 public sealed class UserOperationGuard : IDisposable
 {
     private readonly FileStream handle;
-    public string InterruptedPath { get; }
 
-    private UserOperationGuard(FileStream handle, string interruptedPath)
+    private UserOperationGuard(FileStream handle)
     {
         this.handle = handle;
-        InterruptedPath = interruptedPath;
     }
 
     public static UserOperationGuard Acquire(string stateDirectory)
@@ -28,18 +26,21 @@ public sealed class UserOperationGuard : IDisposable
         {
             throw new GenerationFailure("busy", "Another preview operation is active.");
         }
-        var guard = new UserOperationGuard(handle, Path.Combine(stateDirectory, "sdk-interrupted.json"));
-        if (File.Exists(guard.InterruptedPath))
+        var legacyMarker = Path.Combine(stateDirectory, "sdk-interrupted.json");
+        // Holding the share-denying handle proves the previous helper has
+        // exited. Its private diagnostics may remain, but cannot veto a retry.
+        try
         {
-            guard.Dispose();
-            throw new GenerationFailure("sdkCleanupRequired", "SDK cleanup has not been established after interruption.");
+            File.Delete(legacyMarker);
+            File.Delete(legacyMarker + ".tmp");
         }
-        return guard;
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
+        return new UserOperationGuard(handle);
     }
 
-    public void MarkSdkStarted(string operationId) => Protocol.WriteAtomic(InterruptedPath,
-        new { operationId, startedAtUtc = DateTimeOffset.UtcNow });
-
-    public void MarkSdkSettled() => File.Delete(InterruptedPath);
     public void Dispose() => handle.Dispose();
 }

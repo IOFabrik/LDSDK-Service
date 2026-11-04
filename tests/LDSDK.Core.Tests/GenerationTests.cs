@@ -114,19 +114,21 @@ public sealed class GenerationTests : IDisposable
     }
 
     [Fact]
-    public async Task UncertainSdkFailureRetainsInterruptionAndRefusesNextRequest()
+    public async Task FailedOpenAllowsFreshRequestAfterHelperReleasesLock()
     {
         var request = Request();
         var failed = await Run(request, new Exporter((_, _, _) => throw new IOException("vendor failure")));
         Assert.Equal("exportFailed", failed.FailureCode);
         Assert.False(failed.SdkCleanupConfirmed);
-        Assert.True(File.Exists(Path.Combine(State, "sdk-interrupted.json")));
+        Assert.False(File.Exists(Path.Combine(State, "sdk-interrupted.json")));
         Assert.True(File.Exists(Path.Combine(request.WorkDirectory, "input.ACD")));
         var next = Request("Second.ACD");
-        var refused = await Run(next, new Exporter((_, _, _) => throw new Exception("must not run")));
-        Assert.Equal("sdkCleanupRequired", refused.FailureCode);
-        Assert.False(refused.SdkCleanupConfirmed);
-        Assert.Empty(Directory.GetFileSystemEntries(next.WorkDirectory));
+        // A previous v3 helper can leave both files when it terminates mid-write.
+        File.WriteAllText(Path.Combine(State, "sdk-interrupted.json"), "{}");
+        File.WriteAllText(Path.Combine(State, "sdk-interrupted.json.tmp"), "{");
+        var retry = await Run(next, FixtureExporter("sample_structured_text.L5X"));
+        Assert.True(retry.Success, retry.FailureCode);
+        Assert.False(File.Exists(Path.Combine(State, "sdk-interrupted.json")));
     }
 
     [Fact]

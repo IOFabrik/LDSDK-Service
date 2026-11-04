@@ -10,8 +10,6 @@ internal sealed class LogixExporter : ILogixExporter
 {
     public async Task ExportAsync(string copiedAcd, string exportedL5x, Action settled)
     {
-        // Open failure leaves cleanup uncertain: no unverified idle API or
-        // process-killing workaround is used to release the interruption guard.
         var project = await LogixProject.OpenLogixProjectAsync(copiedAcd, new StdOutEventLogger());
         try
         {

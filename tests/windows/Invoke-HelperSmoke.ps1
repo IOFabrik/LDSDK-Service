@@ -88,8 +88,10 @@ try {
     $firstRequest = New-Request $live
     $first = Start-Helper $firstRequest
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
-    while (-not (Test-Path (Join-Path $state 'sdk-interrupted.json')) -and -not $first.process.HasExited -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
-    Require (Test-Path (Join-Path $state 'sdk-interrupted.json')) 'Did not observe the export stage.'
+    # SDK diagnostic output starts after the helper closes its source copy.
+    $diagnosticsPath = Join-Path $firstRequest.workDirectory 'diagnostics.log'
+    while ((Get-Item -LiteralPath $diagnosticsPath -ErrorAction SilentlyContinue).Length -le 0 -and -not $first.process.HasExited -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
+    Require ((Get-Item -LiteralPath $diagnosticsPath).Length -gt 0) 'Did not observe the export stage.'
     [IO.File]::WriteAllText($live, 'A later Studio save must not replace the request copy.')
     $secondRequest = New-Request (Join-Path $FixtureDirectory 'TemperatureControl.ACD')
     $second = Complete-Helper (Start-Helper $secondRequest)
@@ -122,26 +124,14 @@ try {
         Record 'locked-source-copy-failure' $run @{sdkNotStarted=$true}
     } finally { $handle.Dispose() }
 
-    # Inject an owned record after all real SDK work settled. This tests the
-    # refusal contract; it is not an automatic SDK recovery/reset mechanism.
+    # Model upgrading after an interrupted helper. A free live lock admits the next request.
     $markerPath = Join-Path $state 'sdk-interrupted.json'
-    $injectedId = [Guid]::NewGuid().ToString('D')
     $marker = [IO.File]::Open($markerPath, 'CreateNew', 'Write', 'None')
-    try {
-        $bytes = [Text.Encoding]::UTF8.GetBytes((@{operationId=$injectedId; startedAtUtc=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json))
-        $marker.Write($bytes, 0, $bytes.Length)
-        $marker.Flush($true)
-    } finally { $marker.Dispose() }
-    try {
-        $run = Complete-Helper (Start-Helper (New-Request (Join-Path $FixtureDirectory 'TemperatureControl.ACD')))
-        Require ($run.result.failureCode -eq 'sdkCleanupRequired' -and -not $run.result.sdkCleanupConfirmed) 'Retained interruption did not preserve uncertain cleanup.'
-        Require (-not (Test-Path (Join-Path $run.request.workDirectory 'input.ACD'))) 'Interrupted request copied its source.'
-        Record 'interruption-record-refusal' $run @{sourceNotCopied=$true; syntheticOwnedRecord=$true; cleanupRemainsUncertain=$true}
-    } finally {
-        $owned = Get-Content -Raw $markerPath | ConvertFrom-Json
-        if ($owned.operationId -ne $injectedId) { throw 'Interruption record ownership changed; leaving it intact.' }
-        [IO.File]::Delete($markerPath)
-    }
+    $marker.Dispose()
+    $run = Complete-Helper (Start-Helper (New-Request (Join-Path $FixtureDirectory 'TemperatureControl.ACD')))
+    Require $run.result.success 'Previous interruption blocked the next request.'
+    Require (-not (Test-Path $markerPath)) 'Completed retry left an interruption record.'
+    Record 'retry-after-interruption' $run @{syntheticOwnedRecord=$true}
 } catch { $failure = $_.Exception.Message }
 
 $manifest = @(Get-ChildItem -LiteralPath $HelperDirectory -File -Recurse | ForEach-Object {
