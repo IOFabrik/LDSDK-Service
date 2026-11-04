@@ -55,7 +55,6 @@ public sealed class GenerationTests : IDisposable
         Assert.Equal("later Studio save", File.ReadAllText(request.SourceAcdPath));
         Assert.False(File.Exists(Path.Combine(request.WorkDirectory, "input.ACD")));
         Assert.False(File.Exists(Path.Combine(request.WorkDirectory, "export.L5X")));
-        Assert.False(File.Exists(Path.Combine(State, "sdk-interrupted.json")));
         Assert.NotEmpty(Directory.GetFiles(result.OutputRoot!, "*.st", SearchOption.AllDirectories));
         var files = Directory.GetFiles(result.OutputRoot!, "*.xml", SearchOption.AllDirectories);
         Assert.Contains(files, p => File.ReadAllText(p).Contains("Type=\"ST\""));
@@ -114,19 +113,16 @@ public sealed class GenerationTests : IDisposable
     }
 
     [Fact]
-    public async Task UncertainSdkFailureRetainsInterruptionAndRefusesNextRequest()
+    public async Task FailedOpenAllowsFreshRequestAfterHelperReleasesLock()
     {
         var request = Request();
         var failed = await Run(request, new Exporter((_, _, _) => throw new IOException("vendor failure")));
         Assert.Equal("exportFailed", failed.FailureCode);
         Assert.False(failed.SdkCleanupConfirmed);
-        Assert.True(File.Exists(Path.Combine(State, "sdk-interrupted.json")));
         Assert.True(File.Exists(Path.Combine(request.WorkDirectory, "input.ACD")));
         var next = Request("Second.ACD");
-        var refused = await Run(next, new Exporter((_, _, _) => throw new Exception("must not run")));
-        Assert.Equal("sdkCleanupRequired", refused.FailureCode);
-        Assert.False(refused.SdkCleanupConfirmed);
-        Assert.Empty(Directory.GetFileSystemEntries(next.WorkDirectory));
+        var retry = await Run(next, FixtureExporter("sample_structured_text.L5X"));
+        Assert.True(retry.Success, retry.FailureCode);
     }
 
     [Fact]
@@ -140,7 +136,6 @@ public sealed class GenerationTests : IDisposable
         }));
         Assert.Equal("exportFailed", result.FailureCode);
         Assert.True(result.SdkCleanupConfirmed);
-        Assert.False(File.Exists(Path.Combine(State, "sdk-interrupted.json")));
         Assert.False(File.Exists(Path.Combine(request.WorkDirectory, "input.ACD")));
     }
 

@@ -40,13 +40,8 @@ public sealed class GenerationPipeline(ILogixExporter exporter, ManifestSigner s
 
             stage = "export";
             report(new(Protocol.Version, request.OperationId, stage));
-            guard.MarkSdkStarted(request.OperationId);
             cleanupConfirmed = false;
-            await exporter.ExportAsync(copied, exported, () =>
-            {
-                guard.MarkSdkSettled();
-                cleanupConfirmed = true;
-            });
+            await exporter.ExportAsync(copied, exported, () => cleanupConfirmed = true);
             if (!cleanupConfirmed || !File.Exists(exported) || new FileInfo(exported).Length == 0)
                 throw new GenerationFailure("invalidExport", "The SDK did not produce a complete export.");
             if (HashFile(copied) != source)
@@ -74,14 +69,13 @@ public sealed class GenerationPipeline(ILogixExporter exporter, ManifestSigner s
         {
             Console.Error.WriteLine(error);
             var code = error is GenerationFailure failure ? failure.Code : stage + "Failed";
-            if (code == "sdkCleanupRequired") cleanupConfirmed = false;
             return new(Protocol.Version, request.OperationId, false, FailureCode: code,
                 DiagnosticReference: "diagnostics.log", SdkCleanupConfirmed: cleanupConfirmed);
         }
         finally
         {
-            // If vendor activity is uncertain, retain private files and the
-            // per-user interruption record. Never imply that process exit is idle.
+            // Preserve the failed operation’s private files for diagnostics. A retry
+            // always uses its own directory and takes the live helper lock.
             if (ownsArtifacts && cleanupConfirmed)
             {
                 TryDelete(copied);

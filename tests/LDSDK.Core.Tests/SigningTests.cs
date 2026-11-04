@@ -20,12 +20,19 @@ public sealed class SigningTests
         Assert.Equal(expected, ManifestSigner.SigningBytes(manifest));
         var source = new FileDigest(manifest.Source.Sha256, manifest.Source.SizeBytes);
         var signed = Signer().Sign(source, manifest.Files);
-        Assert.Equal(manifest.Signature, signed.Signature);
+        // The reference vector fixes a generator version. A new helper release
+        // signs the same canonical fields with its own version.
+        var referenceVersion = signed.Generator with { HelperVersion = manifest.Generator.HelperVersion };
+        Assert.Equal(expected, ManifestSigner.SigningBytes(signed with { Generator = referenceVersion }));
+        Assert.Equal(Protocol.HelperVersion, signed.Generator.HelperVersion);
         Assert.Equal(signed.Signature, Signer().Sign(source, manifest.Files).Signature);
         var verifier = new Ed25519Signer();
         verifier.Init(false, new Ed25519PrivateKeyParameters(Convert.FromHexString(Seed)).GeneratePublicKey());
         verifier.BlockUpdate(expected, 0, expected.Length);
         Assert.True(verifier.VerifySignature(Convert.FromBase64String(manifest.Signature.Value)));
+        var actual = ManifestSigner.SigningBytes(signed);
+        verifier.BlockUpdate(actual, 0, actual.Length);
+        Assert.True(verifier.VerifySignature(Convert.FromBase64String(signed.Signature.Value)));
     }
 
     [Fact]

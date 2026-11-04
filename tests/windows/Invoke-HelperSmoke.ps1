@@ -19,7 +19,7 @@ function New-Request([string]$source) {
     return $request
 }
 
-function Start-Helper($request) {
+function Start-Helper($request, [switch]$WaitForExport) {
     $process = New-Object Diagnostics.Process
     $process.StartInfo.FileName = $helper
     $process.StartInfo.Arguments = '--request "' + (Join-Path $request.workDirectory 'request.json') + '"'
@@ -29,15 +29,30 @@ function Start-Helper($request) {
     $process.StartInfo.RedirectStandardError = $true
     $started = [DateTime]::UtcNow
     if (-not $process.Start()) { throw 'Helper did not start.' }
-    return @{process=$process; stdout=$process.StandardOutput.ReadToEndAsync(); stderr=$process.StandardError.ReadToEndAsync(); started=$started; request=$request}
+    $stderr = $process.StandardError.ReadToEndAsync()
+    $prefix = ''
+    if ($WaitForExport) {
+        # The protocol announces export after the private input copy is closed.
+        $deadline = [DateTime]::UtcNow.AddSeconds(30)
+        do {
+            $line = $process.StandardOutput.ReadLineAsync()
+            $remaining = $deadline - [DateTime]::UtcNow
+            if ($remaining.TotalMilliseconds -le 0 -or -not $line.Wait($remaining) -or $null -eq $line.Result) {
+                throw 'Did not observe the export stage.'
+            }
+            $prefix += $line.Result + [Environment]::NewLine
+            $update = $line.Result | ConvertFrom-Json
+        } until ($update.stage -eq 'export' -and $update.operationId -eq $request.operationId)
+    }
+    return @{process=$process; prefix=$prefix; stdout=$process.StandardOutput.ReadToEndAsync(); stderr=$stderr; started=$started; request=$request}
 }
 
 function Complete-Helper($run) {
     # A test timeout does not prove SDK cleanup. Leave the helper and its guard
-    # intact instead of killing unrelated vendor work or clearing its marker.
+    # intact so a test timeout cannot interrupt unrelated vendor work.
     if (-not $run.process.WaitForExit(180000)) { throw 'Helper test exceeded three minutes; inspect the still-running operation.' }
     $elapsed = ([DateTime]::UtcNow - $run.started).TotalSeconds
-    $out = $run.stdout.Result
+    $out = $run.prefix + $run.stdout.Result
     $err = $run.stderr.Result
     $work = $run.request.workDirectory
     [IO.File]::WriteAllText((Join-Path $work 'stdout.log'), $out)
@@ -86,10 +101,7 @@ try {
     $live = Join-Path $ReportDirectory 'Snapshot.ACD'
     Copy-Item (Join-Path $FixtureDirectory 'TemperatureControl.ACD') $live
     $firstRequest = New-Request $live
-    $first = Start-Helper $firstRequest
-    $deadline = [DateTime]::UtcNow.AddSeconds(30)
-    while (-not (Test-Path (Join-Path $state 'sdk-interrupted.json')) -and -not $first.process.HasExited -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
-    Require (Test-Path (Join-Path $state 'sdk-interrupted.json')) 'Did not observe the export stage.'
+    $first = Start-Helper $firstRequest -WaitForExport
     [IO.File]::WriteAllText($live, 'A later Studio save must not replace the request copy.')
     $secondRequest = New-Request (Join-Path $FixtureDirectory 'TemperatureControl.ACD')
     $second = Complete-Helper (Start-Helper $secondRequest)
@@ -111,37 +123,17 @@ try {
         Record 'windows-junction-refusal' $run @{sourceNotCopied=$true}
     } finally { [IO.Directory]::Delete($junction) }
 
-    # Copy errors happen before SDK entry and must leave its interruption guard clear.
+    # A locked source must fail before export.
     $locked = Join-Path $ReportDirectory 'Locked.ACD'
     Copy-Item (Join-Path $FixtureDirectory 'TemperatureControl.ACD') $locked
     $handle = [IO.File]::Open($locked, 'Open', 'ReadWrite', 'None')
     try {
         $run = Complete-Helper (Start-Helper (New-Request $locked))
         Require ($run.result.failureCode -eq 'copyFailed') 'Locked source did not report a copy failure.'
-        Require (-not (Test-Path (Join-Path $state 'sdk-interrupted.json'))) 'Copy failure left an SDK interruption.'
+        Require ($run.stages -notcontains 'export') 'A locked source reached the SDK export stage.'
         Record 'locked-source-copy-failure' $run @{sdkNotStarted=$true}
     } finally { $handle.Dispose() }
 
-    # Inject an owned record after all real SDK work settled. This tests the
-    # refusal contract; it is not an automatic SDK recovery/reset mechanism.
-    $markerPath = Join-Path $state 'sdk-interrupted.json'
-    $injectedId = [Guid]::NewGuid().ToString('D')
-    $marker = [IO.File]::Open($markerPath, 'CreateNew', 'Write', 'None')
-    try {
-        $bytes = [Text.Encoding]::UTF8.GetBytes((@{operationId=$injectedId; startedAtUtc=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json))
-        $marker.Write($bytes, 0, $bytes.Length)
-        $marker.Flush($true)
-    } finally { $marker.Dispose() }
-    try {
-        $run = Complete-Helper (Start-Helper (New-Request (Join-Path $FixtureDirectory 'TemperatureControl.ACD')))
-        Require ($run.result.failureCode -eq 'sdkCleanupRequired' -and -not $run.result.sdkCleanupConfirmed) 'Retained interruption did not preserve uncertain cleanup.'
-        Require (-not (Test-Path (Join-Path $run.request.workDirectory 'input.ACD'))) 'Interrupted request copied its source.'
-        Record 'interruption-record-refusal' $run @{sourceNotCopied=$true; syntheticOwnedRecord=$true; cleanupRemainsUncertain=$true}
-    } finally {
-        $owned = Get-Content -Raw $markerPath | ConvertFrom-Json
-        if ($owned.operationId -ne $injectedId) { throw 'Interruption record ownership changed; leaving it intact.' }
-        [IO.File]::Delete($markerPath)
-    }
 } catch { $failure = $_.Exception.Message }
 
 $manifest = @(Get-ChildItem -LiteralPath $HelperDirectory -File -Recurse | ForEach-Object {

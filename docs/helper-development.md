@@ -1,12 +1,12 @@
 # Build and test the manual-generation helper
 
-The helper is a private conversion worker. Protocol v3 (helper 0.3.0) returns a schema-2 Ed25519-signed manifest identifying the private ACD actually exported, its complete sorted output inventory, configuration and generator identity. The helper writes the prescribed `.gitattributes` and authenticates it with the generated files. The app verifies signature and bytes, sets only the mutable source locator, and publishes the record. The public contract, canonical signing format, reference vectors and verifier live in `IOFabrik/IOFabrik-CE`, under `internal/acdpair`, `internal/ldsdkprotocol`, and `docs/technical/infrastructure/Signed Preview Format.md`. There is no unsigned fallback or legacy-manifest migration.
+The helper is a private conversion worker. Protocol v3 (helper 0.3.1) returns a schema-2 Ed25519-signed manifest identifying the private ACD actually exported, its complete sorted output inventory, configuration and generator identity. The helper writes the prescribed `.gitattributes` and authenticates it with the generated files. The app verifies signature and bytes, sets only the mutable source locator, and publishes the record. The public contract, canonical signing format, reference vectors and verifier live in `IOFabrik/IOFabrik-CE`, under `internal/acdpair`, `internal/ldsdkprotocol`, and `docs/technical/infrastructure/Signed Preview Format.md`. There is no unsigned fallback or legacy-manifest migration.
 
 ## Scope
 
 The worker accepts one explicit request, validates the Phase 1 filename rule and physical paths, takes one ordinary ACD copy, exports through the installed SDK, and calls `L5xExploder.Explode` directly with `L5xDefaultConfig.DefaultConfig`, default serialization options and the vendor persistence service. Later changes to the live ACD are irrelevant to that invocation.
 
-One share-denying per-user lock refuses competing helper processes without copying or queuing. An SDK interruption record survives uncertain failures and forced termination. Deterministic project disposal clears it. No reset command is provided until safe recovery can be established. The worker does not stage, commit, publish a preview folder, set Windows Hidden, or change repository rules.
+One share-denying per-user lock refuses competing helper processes without copying or queuing. When the helper exits, Windows releases its lock and a new request can use a fresh private copy. The worker does not stage, commit, publish a preview folder, set Windows Hidden, or change repository rules.
 
 The agreed manual MVP uses repository-local inputs, one active operation without a queue, blocking progress without cancellation, and ordinary Save Changes afterward. Older phase documents still contain broader proposals; they are not the implementation profile for this worker.
 
@@ -50,7 +50,7 @@ dotnet restore tests/LDSDK.Core.Tests/LDSDK.Core.Tests.csproj --locked-mode
 dotnet test tests/LDSDK.Core.Tests/LDSDK.Core.Tests.csproj --no-restore
 ```
 
-These tests inject an exporter and exercise copy semantics, source changes after copying, refusal before copying when busy, conservative interruption, disposal failures, path validation, stale artifacts, atomic result writes, Structured Text metadata and the vendor's protected-AOI dependency checks. They require no Rockwell SDK installation or client package.
+These tests inject an exporter and exercise copy semantics, source changes after copying, refusal before copying when busy, retry after interruption, disposal failures, path validation, stale artifacts, atomic result writes, Structured Text metadata and the vendor's protected-AOI dependency checks. They require no Rockwell SDK installation or client package.
 
 ## Windows SDK checks
 
@@ -63,7 +63,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\windows\Invoke-Hel
   -ReportDirectory C:\Tests\results
 ```
 
-The script verifies all three included ACD samples, unchanged original hashes, expected output, temporary-file cleanup, source changes after copying, competing independent helper processes, Windows junction refusal, a locked-source copy failure and refusal with an injected interruption record. It removes only that test-owned record afterward. Its report includes timings and a SHA-256 manifest of the complete tested payload. A three-minute test bound leaves a timed-out helper alive with its operation guard; it does not pretend that killing it establishes SDK cleanup.
+The script verifies all three included ACD samples, unchanged original hashes, expected output, temporary-file cleanup, source changes after copying, competing independent helper processes, Windows junction refusal and a locked-source copy failure. Its report includes timings and a SHA-256 manifest of the complete tested payload. A three-minute test bound leaves a timed-out helper alive with its operation guard; it does not pretend that killing it establishes SDK cleanup.
 
 This is helper CLI coverage. It does not establish app GUI behavior, publication rollback, Git-byte preservation, Hidden attributes, normal app exit waiting, managed-tool checksums or installed release readiness. Those remain app integration and release tests.
 
