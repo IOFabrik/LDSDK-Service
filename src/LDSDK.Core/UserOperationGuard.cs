@@ -29,17 +29,22 @@ public sealed class UserOperationGuard : IDisposable
         var legacyMarker = Path.Combine(stateDirectory, "sdk-interrupted.json");
         // Holding the share-denying handle proves the previous helper has
         // exited. Its private diagnostics may remain, but cannot veto a retry.
+        TryRetireLegacyMarker(legacyMarker);
+        TryRetireLegacyMarker(legacyMarker + ".tmp");
+        return new UserOperationGuard(handle);
+    }
+
+    private static void TryRetireLegacyMarker(string path)
+    {
         try
         {
-            File.Delete(legacyMarker);
-            File.Delete(legacyMarker + ".tmp");
+            File.Delete(path);
         }
-        catch
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            handle.Dispose();
-            throw;
+            // Only older helpers consult these files. Keep going with the live lock.
+            Console.Error.WriteLine($"Could not retire a legacy SDK record: {error.Message}");
         }
-        return new UserOperationGuard(handle);
     }
 
     public void Dispose() => handle.Dispose();

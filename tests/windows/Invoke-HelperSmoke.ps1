@@ -19,7 +19,7 @@ function New-Request([string]$source) {
     return $request
 }
 
-function Start-Helper($request) {
+function Start-Helper($request, [switch]$WaitForExport) {
     $process = New-Object Diagnostics.Process
     $process.StartInfo.FileName = $helper
     $process.StartInfo.Arguments = '--request "' + (Join-Path $request.workDirectory 'request.json') + '"'
@@ -29,7 +29,22 @@ function Start-Helper($request) {
     $process.StartInfo.RedirectStandardError = $true
     $started = [DateTime]::UtcNow
     if (-not $process.Start()) { throw 'Helper did not start.' }
-    return @{process=$process; stdout=$process.StandardOutput.ReadToEndAsync(); stderr=$process.StandardError.ReadToEndAsync(); started=$started; request=$request}
+    $stderr = $process.StandardError.ReadToEndAsync()
+    $prefix = ''
+    if ($WaitForExport) {
+        # The protocol announces export after the private input copy is closed.
+        $deadline = [DateTime]::UtcNow.AddSeconds(30)
+        do {
+            $line = $process.StandardOutput.ReadLineAsync()
+            $remaining = $deadline - [DateTime]::UtcNow
+            if ($remaining.TotalMilliseconds -le 0 -or -not $line.Wait($remaining) -or $null -eq $line.Result) {
+                throw 'Did not observe the export stage.'
+            }
+            $prefix += $line.Result + [Environment]::NewLine
+            $update = $line.Result | ConvertFrom-Json
+        } until ($update.stage -eq 'export' -and $update.operationId -eq $request.operationId)
+    }
+    return @{process=$process; prefix=$prefix; stdout=$process.StandardOutput.ReadToEndAsync(); stderr=$stderr; started=$started; request=$request}
 }
 
 function Complete-Helper($run) {
@@ -37,7 +52,7 @@ function Complete-Helper($run) {
     # intact instead of killing unrelated vendor work or clearing its marker.
     if (-not $run.process.WaitForExit(180000)) { throw 'Helper test exceeded three minutes; inspect the still-running operation.' }
     $elapsed = ([DateTime]::UtcNow - $run.started).TotalSeconds
-    $out = $run.stdout.Result
+    $out = $run.prefix + $run.stdout.Result
     $err = $run.stderr.Result
     $work = $run.request.workDirectory
     [IO.File]::WriteAllText((Join-Path $work 'stdout.log'), $out)
@@ -53,8 +68,46 @@ function Record([string]$name, $run, $extra) {
     Write-Output ($name + ': passed (' + [Math]::Round($run.seconds, 2) + ' seconds)')
 }
 
+function Test-LegacyRetry {
+    # Model upgrading after an interrupted helper. A free live lock admits the next request.
+    $markerPath = Join-Path $state 'sdk-interrupted.json'
+    $owner = [Guid]::NewGuid().ToString('D')
+    $payload = @{operationId=$owner; startedAtUtc=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json -Compress
+    $lockPath = Join-Path $state 'sdk.lock'
+    $lock = [IO.File]::Open($lockPath, 'Open', 'ReadWrite', 'None')
+    try {
+        $temporary = Join-Path $state ("smoke-" + $owner + ".tmp")
+        try {
+            [IO.File]::WriteAllText($temporary, $payload)
+            [IO.File]::Move($temporary, $markerPath)
+        } finally { [IO.File]::Delete($temporary) }
+    } finally { $lock.Dispose() }
+    try {
+        $run = Complete-Helper (Start-Helper (New-Request (Join-Path $FixtureDirectory 'TemperatureControl.ACD')))
+        Require $run.result.success 'Previous interruption blocked the next request.'
+        Require (-not (Test-Path $markerPath)) 'Completed retry left an interruption record.'
+        Record 'retry-after-interruption' $run @{syntheticOwnedRecord=$true}
+    } finally {
+        if ([IO.File]::Exists($markerPath)) {
+            try {
+                $lock = [IO.File]::Open($lockPath, 'Open', 'ReadWrite', 'None')
+                try {
+                    if ([IO.File]::Exists($markerPath) -and [IO.File]::ReadAllText($markerPath) -ceq $payload) {
+                        [IO.File]::Delete($markerPath)
+                    }
+                } finally { $lock.Dispose() }
+            } catch {
+                Write-Warning 'Could not retire the test marker under the live SDK lock. Inspect the original test failure and marker ownership before cleanup.'
+            }
+        }
+    }
+}
+
 $failure = $null
 try {
+    foreach ($name in @('app-inflight.json','sdk-interrupted.json','sdk-interrupted.json.tmp')) {
+        Require (-not (Test-Path -LiteralPath (Join-Path $state $name))) 'Resolve existing preview state before running the helper smoke test.'
+    }
     foreach ($sample in @('TemperatureControl.ACD','Equipment_Phase_Sequencer.ACD','Delta_4_axis_PICK_PLACE_with_Orient.ACD')) {
         $source = Join-Path $FixtureDirectory $sample
         $before = (Get-FileHash -Algorithm SHA256 -LiteralPath $source).Hash
@@ -86,12 +139,7 @@ try {
     $live = Join-Path $ReportDirectory 'Snapshot.ACD'
     Copy-Item (Join-Path $FixtureDirectory 'TemperatureControl.ACD') $live
     $firstRequest = New-Request $live
-    $first = Start-Helper $firstRequest
-    $deadline = [DateTime]::UtcNow.AddSeconds(30)
-    # SDK diagnostic output starts after the helper closes its source copy.
-    $diagnosticsPath = Join-Path $firstRequest.workDirectory 'diagnostics.log'
-    while ((Get-Item -LiteralPath $diagnosticsPath -ErrorAction SilentlyContinue).Length -le 0 -and -not $first.process.HasExited -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 50 }
-    Require ((Get-Item -LiteralPath $diagnosticsPath).Length -gt 0) 'Did not observe the export stage.'
+    $first = Start-Helper $firstRequest -WaitForExport
     [IO.File]::WriteAllText($live, 'A later Studio save must not replace the request copy.')
     $secondRequest = New-Request (Join-Path $FixtureDirectory 'TemperatureControl.ACD')
     $second = Complete-Helper (Start-Helper $secondRequest)
@@ -124,14 +172,8 @@ try {
         Record 'locked-source-copy-failure' $run @{sdkNotStarted=$true}
     } finally { $handle.Dispose() }
 
-    # Model upgrading after an interrupted helper. A free live lock admits the next request.
-    $markerPath = Join-Path $state 'sdk-interrupted.json'
-    $marker = [IO.File]::Open($markerPath, 'CreateNew', 'Write', 'None')
-    $marker.Dispose()
-    $run = Complete-Helper (Start-Helper (New-Request (Join-Path $FixtureDirectory 'TemperatureControl.ACD')))
-    Require $run.result.success 'Previous interruption blocked the next request.'
-    Require (-not (Test-Path $markerPath)) 'Completed retry left an interruption record.'
-    Record 'retry-after-interruption' $run @{syntheticOwnedRecord=$true}
+    Test-LegacyRetry
+
 } catch { $failure = $_.Exception.Message }
 
 $manifest = @(Get-ChildItem -LiteralPath $HelperDirectory -File -Recurse | ForEach-Object {

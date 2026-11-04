@@ -6,7 +6,7 @@ The helper is a private conversion worker. Protocol v3 (helper 0.3.0) returns a 
 
 The worker accepts one explicit request, validates the Phase 1 filename rule and physical paths, takes one ordinary ACD copy, exports through the installed SDK, and calls `L5xExploder.Explode` directly with `L5xDefaultConfig.DefaultConfig`, default serialization options and the vendor persistence service. Later changes to the live ACD are irrelevant to that invocation.
 
-One share-denying per-user lock refuses competing helper processes without copying or queuing. Older helper versions can leave an interruption record after a failed SDK open or forced exit. The next helper retires that record after acquiring the live lock and runs the requested conversion with a new private copy. The worker does not stage, commit, publish a preview folder, set Windows Hidden, or change repository rules.
+One share-denying per-user lock refuses competing helper processes without copying or queuing. Older helper versions can leave an interruption record after a failed SDK open or forced exit. The next helper takes the live lock, attempts to retire old markers and runs the conversion with a new private copy even if an obsolete marker cannot be deleted. The worker does not stage, commit, publish a preview folder, set Windows Hidden, or change repository rules.
 
 The agreed manual MVP uses repository-local inputs, one active operation without a queue, blocking progress without cancellation, and ordinary Save Changes afterward. Older phase documents still contain broader proposals; they are not the implementation profile for this worker.
 

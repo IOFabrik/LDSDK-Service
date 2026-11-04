@@ -132,6 +132,17 @@ public sealed class GenerationTests : IDisposable
     }
 
     [Fact]
+    public async Task UnremovableLegacyRecordDoesNotBlockNewHelper()
+    {
+        // A directory cannot be removed by File.Delete on either platform.
+        var marker = Path.Combine(State, "sdk-interrupted.json");
+        Directory.CreateDirectory(marker);
+        var result = await Run(Request(), FixtureExporter("sample_structured_text.L5X"));
+        Assert.True(result.Success, result.FailureCode);
+        Assert.True(Directory.Exists(marker));
+    }
+
+    [Fact]
     public async Task SettledSdkFailureCleansTemporaryFiles()
     {
         var request = Request();
