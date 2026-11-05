@@ -39,6 +39,24 @@ dotnet publish src/LDSDK.Helper/LDSDK.Helper.csproj --no-restore \
 
 Every helper executable build requires `LdsdkSigningKeyFile`, a raw 32-byte Ed25519 seed staged privately from the release credential store. The build compares its SHA-256 with the approved product fingerprint in the helper project and embeds it as `LDSDK.SigningSeed`. Missing or different credentials fail the build, including the published RFC test credential. Keep the staged file outside source and remove it after building. Never print its contents or place it in command arguments, build logs, docs, scripts, or source control. The public app contains only the matching public key. The seed is present in the distributed private helper binary; extraction and patched binaries are explicitly outside the threat model.
 
+The private repository's GitHub Actions secret `LDSDK_SIGNING_SEED_BASE64`
+stores the approved seed as Base64. Map it to the environment variable with the
+same name in a trusted build job. Use an Actions secret rather than a repository
+variable. Local builds can obtain the same value from their private credential
+store and supply it through the environment.
+
+```bash
+# LDSDK_SIGNING_SEED_BASE64 must already be supplied by the credential store.
+python3 scripts/publish-helper.py --output artifacts/publish/win-x64
+```
+
+The script restores locked dependencies, stages the decoded seed with private
+permissions, removes it after publishing even on failure, and excludes the
+secret environment variable from compiler subprocesses. The licensed SDK client
+package must still be available from the local cache or a configured private
+feed. GitHub does not expose stored Actions secret values for local download;
+retain the original in a private credential store for local builds.
+
 On rotation, provision a new credential securely, update the approved fingerprint and public verifier trust together, retain old public keys for historical verification, and update the pinned helper payload. Revocation is an explicit app trust-policy update; offline users receive it through an app update. Never substitute a test key for a missing release key. SDK-free tests inject their signer without building the helper executable.
 
 Transfer the entire published directory, including `FtspAdapter.exe` and both notices under `notices/`. The SDK package's own build target alone does not include its adapter in publish output, so the helper project explicitly includes it. A single executable is insufficient. Client/runtime redistribution terms and offline installer integration are not established by a successful local publish.
