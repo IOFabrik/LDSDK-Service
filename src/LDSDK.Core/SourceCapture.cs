@@ -23,16 +23,17 @@ internal static class SourceCapture
                 using var input = OpenSource(sourcePath);
                 var identity = Identity(input);
                 GenerationPaths.RequirePhysicalPath(sourcePath);
-                var before = Hash(input);
+                var length = input.Length;
+                var before = ReadPass(input, length);
                 input.Position = 0;
                 using (var snapshot = new FileStream(snapshotPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    input.CopyTo(snapshot);
+                    ReadPass(input, length, snapshot);
                 copiedForTest?.Invoke(attempt);
                 var captured = GenerationPipeline.HashFile(snapshotPath);
 
                 GenerationPaths.RequirePhysicalPath(sourcePath);
                 using var current = OpenSource(sourcePath);
-                var after = Hash(current);
+                var after = ReadPass(current, length);
                 GenerationPaths.RequirePhysicalPath(sourcePath);
                 using var named = OpenSource(sourcePath);
                 GenerationPaths.RequirePhysicalPath(sourcePath);
@@ -59,8 +60,13 @@ internal static class SourceCapture
 
     private static FileStream OpenSource(string path) => new(path, FileMode.Open, FileAccess.Read, Sharing);
 
-    private static FileDigest Hash(FileStream stream)
+    internal static FileDigest ReadPass(Stream stream, long expectedLength, Stream? destination = null)
     {
+        if (destination is not null)
+        {
+            stream.CopyTo(destination);
+            return new("", stream.Position);
+        }
         var length = stream.Length;
         return new(Convert.ToHexStringLower(SHA256.HashData(stream)), length);
     }

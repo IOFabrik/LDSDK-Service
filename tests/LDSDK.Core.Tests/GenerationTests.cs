@@ -266,6 +266,52 @@ public sealed class GenerationTests : IDisposable
         Assert.Equal("outside source", File.ReadAllText(outside));
     }
 
+    [Theory]
+    [InlineData("original source with appended data")]
+    [InlineData("short")]
+    public async Task RetriesCaptureAfterObservedGrowthOrTruncation(string changedSource)
+    {
+        var request = Request();
+        var captured = 0;
+        var result = await new GenerationPipeline(ExporterExpectingSource(changedSource),
+            SigningTests.Signer(), attempt =>
+            {
+                captured++;
+                if (attempt == 1) File.WriteAllText(request.SourceAcdPath, changedSource);
+            }).RunAsync(request, Operations, State, _ => { });
+        Assert.True(result.Success, result.FailureCode);
+        Assert.Equal(2, captured);
+        Assert.Equal(changedSource, File.ReadAllText(request.SourceAcdPath));
+        Assert.Equal(changedSource.Length, result.Manifest!.Source.SizeBytes);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RefusesRepeatedGrowthOrTruncationAfterThreeAttempts(bool grow)
+    {
+        var request = Request();
+        var captured = 0;
+        var called = false;
+        var result = await new GenerationPipeline(new Exporter((_, _, _) =>
+        {
+            called = true;
+            throw new InvalidOperationException("A growing or truncated source reached the SDK.");
+        }), SigningTests.Signer(), attempt =>
+        {
+            captured++;
+            if (grow) File.AppendAllText(request.SourceAcdPath, "appended");
+            else File.WriteAllText(request.SourceAcdPath, new string('s', 15 - attempt));
+        }).RunAsync(request, Operations, State, _ => { });
+        Assert.False(result.Success);
+        Assert.Equal("sourceChanged", result.FailureCode);
+        Assert.Equal(3, captured);
+        Assert.False(called);
+        Assert.True(result.SdkCleanupConfirmed);
+        Assert.Null(result.Manifest);
+        Assert.False(File.Exists(Path.Combine(request.WorkDirectory, "input.ACD")));
+    }
+
     [Fact]
     public async Task GuardRefusesCompetingRequestBeforeCopy()
     {
