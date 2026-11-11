@@ -123,6 +123,22 @@ try {
         Record 'windows-junction-refusal' $run @{sourceNotCopied=$true}
     } finally { [IO.Directory]::Delete($junction) }
 
+    # Studio may keep a writable handle open between saves while allowing
+    # shared readers. That idle handle must not prevent private capture.
+    $shared = Join-Path $ReportDirectory 'StudioOpen.ACD'
+    Copy-Item (Join-Path $FixtureDirectory 'TemperatureControl.ACD') $shared
+    $sharedHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $shared).Hash
+    $writer = [IO.File]::Open($shared, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite,
+        ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+    try {
+        $run = Complete-Helper (Start-Helper (New-Request $shared))
+        Require ($run.exitCode -eq 0 -and $run.result.success) 'An idle Studio writer prevented source capture.'
+        Require $run.result.sdkCleanupConfirmed 'SDK cleanup was not confirmed for shared capture.'
+        Require ($run.result.manifest.source.sha256 -eq $sharedHash) 'Shared capture provenance does not match the source.'
+        Record 'studio-open-shared-read-capture' $run @{sourceSHA256=$sharedHash; writerHeldOpen=$true}
+    } finally { $writer.Dispose() }
+    Require ((Get-FileHash -Algorithm SHA256 -LiteralPath $shared).Hash -eq $sharedHash) 'Shared capture changed the source.'
+
     # A locked source must fail before export.
     $locked = Join-Path $ReportDirectory 'Locked.ACD'
     Copy-Item (Join-Path $FixtureDirectory 'TemperatureControl.ACD') $locked

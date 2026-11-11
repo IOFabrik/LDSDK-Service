@@ -13,6 +13,11 @@ public interface ILogixExporter
 
 public sealed class GenerationPipeline(ILogixExporter exporter, ManifestSigner signer)
 {
+    private readonly Action<int>? copiedForTest;
+
+    internal GenerationPipeline(ILogixExporter exporter, ManifestSigner signer, Action<int> copiedForTest)
+        : this(exporter, signer) => this.copiedForTest = copiedForTest;
+
     public async Task<GenerateResult> RunAsync(GenerateRequest request, string operationsRoot,
         string stateDirectory, Action<GenerateProgress> report)
     {
@@ -30,13 +35,9 @@ public sealed class GenerationPipeline(ILogixExporter exporter, ManifestSigner s
 
             stage = "copy";
             report(new(Protocol.Version, request.OperationId, stage));
-            // Deny concurrent writes/replacement only while capturing the source.
-            // Studio may save again during the long export; provenance identifies
-            // this private copy, never the later live file.
-            using (var input = new FileStream(request.SourceAcdPath, FileMode.Open, FileAccess.Read, FileShare.Read))
-            using (var snapshot = new FileStream(copied, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                input.CopyTo(snapshot);
-            var source = HashFile(copied);
+            // Studio can retain a writable handle between saves. Capture with
+            // shared reads and retry observed changes; export only private bytes.
+            var source = SourceCapture.Copy(request.SourceAcdPath, copied, copiedForTest);
 
             stage = "export";
             report(new(Protocol.Version, request.OperationId, stage));
