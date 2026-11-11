@@ -4,7 +4,7 @@ The helper is a private conversion worker. Protocol v3 (helper 0.3.1) returns a 
 
 ## Scope
 
-The worker accepts one explicit request, validates the Phase 1 filename rule and physical paths, takes one ordinary ACD copy, exports through the installed SDK, and calls `L5xExploder.Explode` directly with `L5xDefaultConfig.DefaultConfig`, default serialization options and the vendor persistence service. Later changes to the live ACD are irrelevant to that invocation.
+The worker accepts one explicit request, validates the Phase 1 filename rule and physical paths, captures a private ACD copy with bounded retries, exports through the installed SDK, and calls `L5xExploder.Explode` directly with `L5xDefaultConfig.DefaultConfig`, default serialization options and the vendor persistence service. Later changes to the live ACD are irrelevant to that invocation.
 
 One share-denying per-user lock refuses competing helper processes without copying or queuing. When the helper exits, Windows releases its lock and a new request can use a fresh private copy. The worker does not stage, commit, publish a preview folder, set Windows Hidden, or change repository rules.
 
@@ -63,8 +63,10 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\windows\Invoke-Hel
   -ReportDirectory C:\Tests\results
 ```
 
-The script verifies all three included ACD samples, unchanged original hashes, expected output, temporary-file cleanup, source changes after copying, competing independent helper processes, Windows junction refusal and a locked-source copy failure. Its report includes timings and a SHA-256 manifest of the complete tested payload. A three-minute test bound leaves a timed-out helper alive with its operation guard; it does not pretend that killing it establishes SDK cleanup.
+The script verifies all three included ACD samples, unchanged original hashes, expected output, temporary-file cleanup, source changes after copying, competing independent helper processes, Windows junction refusal, capture with an idle writable handle, and an exclusively locked-source copy failure. Its report includes timings and a SHA-256 manifest of the complete tested payload. A three-minute test bound leaves a timed-out helper alive with its operation guard; it does not pretend that killing it establishes SDK cleanup.
 
 This is helper CLI coverage. It does not establish app GUI behavior, publication rollback, Git-byte preservation, Hidden attributes, normal app exit waiting, managed-tool checksums or installed release readiness. Those remain app integration and release tests.
 
-Source capture opens the live ACD with `FileShare.Read` for the duration of copying, then releases it before SDK export. The private copy is hashed before export and checked again after confirmed SDK cleanup. A modified private copy returns `sourceChanged` without provenance/output. This does not lock Studio during the long export; later live saves are distinct snapshots. Windows/Studio race coverage must accompany deployment.
+Source capture opens the live ACD for read access with `FileShare.ReadWrite | FileShare.Delete`, so Studio can retain a writable handle between saves. Each attempt compares the complete source hash before copying, the private copy's hash, and a fresh read of the named source. Windows volume and file IDs detect replacement even when bytes and timestamps match. Physical paths are checked again around source opens. A changed capture is discarded and retried, with at most three attempts and a 75 ms pause between attempts. Exhausted changes return `sourceChanged` without calling the SDK. An exclusive source lock still returns `copyFailed`.
+
+These checks detect observed edits and replacement. They do not prove an atomic snapshot or a completed Studio save. A writer can pause with incomplete application data between writes. Users must save their changes before generation, and concurrent Studio saves require Windows validation. No source handle remains open during SDK export. The private copy is hashed again after confirmed SDK cleanup, and a modified private copy returns `sourceChanged` without provenance/output. Later live saves remain distinct from the exported private copy.
