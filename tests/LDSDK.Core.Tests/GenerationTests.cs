@@ -86,6 +86,74 @@ public sealed class GenerationTests : IDisposable
     }
 
     [Fact]
+    public async Task CapturesSourceWhileStudioKeepsWritableHandleOpen()
+    {
+        var request = Request();
+        var expected = GenerationPipeline.HashFile(request.SourceAcdPath);
+        using (var writer = new FileStream(request.SourceAcdPath, FileMode.Open,
+            FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
+        {
+            var result = await Run(request, new Exporter((copy, output, settled) =>
+            {
+                Assert.Equal("original source", File.ReadAllText(copy));
+                File.Copy(Fixture("sample_structured_text.L5X"), output);
+                settled();
+                return Task.CompletedTask;
+            }));
+            Assert.True(result.Success, result.FailureCode);
+            Assert.Equal(expected.Sha256, result.Manifest!.Source.Sha256);
+            Assert.Equal(expected.SizeBytes, result.Manifest.Source.SizeBytes);
+            Assert.False(File.Exists(Path.Combine(request.WorkDirectory, "input.ACD")));
+        }
+        Assert.Equal("original source", File.ReadAllText(request.SourceAcdPath));
+    }
+
+    [Fact]
+    public async Task RefusesExclusiveSourceLockWithoutCallingSdk()
+    {
+        var request = Request();
+        var called = false;
+        using var exclusive = new FileStream(request.SourceAcdPath, FileMode.Open,
+            FileAccess.ReadWrite, FileShare.None);
+        var result = await Run(request, new Exporter((_, _, _) =>
+        {
+            called = true;
+            throw new InvalidOperationException("An exclusively locked source reached the SDK.");
+        }));
+        Assert.False(result.Success);
+        Assert.Equal("copyFailed", result.FailureCode);
+        Assert.False(called);
+        Assert.True(result.SdkCleanupConfirmed);
+        Assert.Null(result.Manifest);
+        Assert.False(File.Exists(Path.Combine(request.WorkDirectory, "input.ACD")));
+    }
+
+    [Fact]
+    public async Task RefusesSourceReplacedByLinkAfterRequestValidation()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var request = Request();
+        var outside = Path.Combine(root, "Outside.ACD");
+        File.WriteAllText(outside, "outside source");
+        var called = false;
+        var result = await new GenerationPipeline(new Exporter((_, _, _) =>
+        {
+            called = true;
+            throw new InvalidOperationException("An unsafe source reached the SDK.");
+        }), SigningTests.Signer()).RunAsync(request, Operations, State, progress =>
+        {
+            if (progress.Stage != "copy") return;
+            File.Delete(request.SourceAcdPath);
+            File.CreateSymbolicLink(request.SourceAcdPath, outside);
+        });
+        Assert.Equal("unsafePath", result.FailureCode);
+        Assert.False(called);
+        Assert.Null(result.Manifest);
+        Assert.False(File.Exists(Path.Combine(request.WorkDirectory, "input.ACD")));
+        Assert.Equal("outside source", File.ReadAllText(outside));
+    }
+
+    [Fact]
     public async Task GuardRefusesCompetingRequestBeforeCopy()
     {
         var first = Request();
