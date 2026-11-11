@@ -6,7 +6,7 @@ namespace LDSDK.Core;
 public static class Protocol
 {
     public const int Version = 3;
-    public const string HelperVersion = "0.3.1";
+    public const string HelperVersion = "0.3.2";
     public const string VendorRevision = "923a9675a53637515c8a5088ff7eed41a9b3eb82";
     public static readonly JsonSerializerOptions Json = new()
     {

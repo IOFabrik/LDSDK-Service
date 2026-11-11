@@ -1,6 +1,6 @@
 # Build and test the manual-generation helper
 
-The helper is a private conversion worker. Protocol v3 (helper 0.3.1) returns a schema-2 Ed25519-signed manifest identifying the private ACD actually exported, its complete sorted output inventory, configuration and generator identity. The helper writes the prescribed `.gitattributes` and authenticates it with the generated files. The app verifies signature and bytes, sets only the mutable source locator, and publishes the record. The public contract, canonical signing format, reference vectors and verifier live in `IOFabrik/IOFabrik-CE`, under `internal/acdpair`, `internal/ldsdkprotocol`, and `docs/technical/infrastructure/Signed Preview Format.md`. There is no unsigned fallback or legacy-manifest migration.
+The helper is a private conversion worker. Protocol v3 (helper 0.3.2) returns a schema-2 Ed25519-signed manifest identifying the private ACD actually exported, its complete sorted output inventory, configuration and generator identity. The helper writes the prescribed `.gitattributes` and authenticates it with the generated files. The app verifies signature and bytes, sets only the mutable source locator, and publishes the record. The public contract, canonical signing format, reference vectors and verifier live in `IOFabrik/IOFabrik-CE`, under `internal/acdpair`, `internal/ldsdkprotocol`, and `docs/technical/infrastructure/Signed Preview Format.md`. There is no unsigned fallback or legacy-manifest migration.
 
 ## Scope
 

@@ -184,7 +184,11 @@ public sealed class GenerationTests : IDisposable
             SigningTests.Signer(), attempt =>
             {
                 captured++;
-                if (attempt == 1) File.Move(replacement, request.SourceAcdPath, overwrite: true);
+                if (attempt != 1) return;
+                // Windows can rename an open shared-delete file but refuses
+                // replacing that open destination through File.Move overwrite.
+                File.Move(request.SourceAcdPath, request.SourceAcdPath + ".old");
+                File.Move(replacement, request.SourceAcdPath);
             }).RunAsync(request, Operations, State, _ => { });
         Assert.True(result.Success, result.FailureCode);
         Assert.Equal(2, captured);
@@ -205,7 +209,9 @@ public sealed class GenerationTests : IDisposable
             SigningTests.Signer(), attempt =>
             {
                 captured++;
-                if (attempt == 1) File.Move(replacement, request.SourceAcdPath, overwrite: true);
+                if (attempt != 1) return;
+                File.Move(request.SourceAcdPath, request.SourceAcdPath + ".old");
+                File.Move(replacement, request.SourceAcdPath);
             }).RunAsync(request, Operations, State, _ => { });
         Assert.True(result.Success, result.FailureCode);
         Assert.Equal(2, captured);
