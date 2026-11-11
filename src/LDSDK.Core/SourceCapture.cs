@@ -44,6 +44,11 @@ internal static class SourceCapture
                     return captured;
                 }
             }
+            catch (GenerationFailure failure) when (failure.Code == "sourceChanged")
+            {
+                // A pass ended early, grew, or changed length. Discard it and
+                // resample the length only when starting the next attempt.
+            }
             catch (IOException) when (attempt < Attempts)
             {
                 // A save may briefly replace the name or deny access. Retry in
@@ -55,21 +60,31 @@ internal static class SourceCapture
             }
             if (attempt < Attempts) Thread.Sleep(75);
         }
-        throw new GenerationFailure("sourceChanged", "The source changed during capture. Wait for saving to finish and retry.");
+        throw ChangedSource();
     }
 
     private static FileStream OpenSource(string path) => new(path, FileMode.Open, FileAccess.Read, Sharing);
 
     internal static FileDigest ReadPass(Stream stream, long expectedLength, Stream? destination = null)
     {
-        if (destination is not null)
+        if (expectedLength < 0 || stream.Length != expectedLength) throw ChangedSource();
+        using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[81920];
+        var remaining = expectedLength;
+        while (remaining > 0)
         {
-            stream.CopyTo(destination);
-            return new("", stream.Position);
+            var read = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, remaining));
+            if (read == 0) throw ChangedSource();
+            destination?.Write(buffer, 0, read);
+            digest.AppendData(buffer, 0, read);
+            remaining -= read;
         }
-        var length = stream.Length;
-        return new(Convert.ToHexStringLower(SHA256.HashData(stream)), length);
+        if (stream.ReadByte() != -1 || stream.Length != expectedLength) throw ChangedSource();
+        return new(Convert.ToHexStringLower(digest.GetHashAndReset()), expectedLength);
     }
+
+    private static GenerationFailure ChangedSource() =>
+        new("sourceChanged", "The source changed during capture. Wait for saving to finish and retry.");
 
     private static FileIdentity? Identity(FileStream stream)
     {
