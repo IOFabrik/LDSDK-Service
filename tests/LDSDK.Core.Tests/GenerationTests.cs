@@ -154,6 +154,113 @@ public sealed class GenerationTests : IDisposable
     }
 
     [Fact]
+    public async Task RetriesCaptureWhenSameSizeSaveOverlapsCopy()
+    {
+        var request = Request();
+        var captured = 0;
+        var modified = File.GetLastWriteTimeUtc(request.SourceAcdPath);
+        var result = await new GenerationPipeline(ExporterExpectingSource("modified source"),
+            SigningTests.Signer(), attempt =>
+            {
+                captured++;
+                if (attempt != 1) return;
+                File.WriteAllText(request.SourceAcdPath, "modified source");
+                File.SetLastWriteTimeUtc(request.SourceAcdPath, modified);
+            }).RunAsync(request, Operations, State, _ => { });
+        Assert.True(result.Success, result.FailureCode);
+        Assert.Equal(2, captured);
+        Assert.Equal(GenerationPipeline.HashFile(request.SourceAcdPath).Sha256, result.Manifest!.Source.Sha256);
+        Assert.Equal("modified source", File.ReadAllText(request.SourceAcdPath));
+    }
+
+    [Fact]
+    public async Task RetriesCaptureWhenSourceIsReplacedDuringCopy()
+    {
+        var request = Request();
+        var captured = 0;
+        var replacement = Path.Combine(root, "replacement.ACD");
+        File.WriteAllText(replacement, "replacement source");
+        var result = await new GenerationPipeline(ExporterExpectingSource("replacement source"),
+            SigningTests.Signer(), attempt =>
+            {
+                captured++;
+                if (attempt == 1) File.Move(replacement, request.SourceAcdPath, overwrite: true);
+            }).RunAsync(request, Operations, State, _ => { });
+        Assert.True(result.Success, result.FailureCode);
+        Assert.Equal(2, captured);
+        Assert.Equal(GenerationPipeline.HashFile(request.SourceAcdPath).Sha256, result.Manifest!.Source.Sha256);
+    }
+
+    [Fact]
+    public async Task WindowsRetriesSameByteReplacementWithMatchingTimestamps()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var request = Request();
+        var captured = 0;
+        var replacement = Path.Combine(root, "replacement.ACD");
+        File.WriteAllText(replacement, "original source");
+        File.SetCreationTimeUtc(replacement, File.GetCreationTimeUtc(request.SourceAcdPath));
+        File.SetLastWriteTimeUtc(replacement, File.GetLastWriteTimeUtc(request.SourceAcdPath));
+        var result = await new GenerationPipeline(ExporterExpectingSource("original source"),
+            SigningTests.Signer(), attempt =>
+            {
+                captured++;
+                if (attempt == 1) File.Move(replacement, request.SourceAcdPath, overwrite: true);
+            }).RunAsync(request, Operations, State, _ => { });
+        Assert.True(result.Success, result.FailureCode);
+        Assert.Equal(2, captured);
+    }
+
+    [Fact]
+    public async Task RefusesRepeatedChangesAfterBoundedCaptureAttempts()
+    {
+        var request = Request();
+        var captured = 0;
+        var called = false;
+        var result = await new GenerationPipeline(new Exporter((_, _, _) =>
+        {
+            called = true;
+            throw new InvalidOperationException("Unstable input reached the SDK.");
+        }), SigningTests.Signer(), attempt =>
+        {
+            captured++;
+            File.WriteAllText(request.SourceAcdPath, $"source save {attempt}");
+        }).RunAsync(request, Operations, State, _ => { });
+        Assert.False(result.Success);
+        Assert.Equal("sourceChanged", result.FailureCode);
+        Assert.Equal(3, captured);
+        Assert.False(called);
+        Assert.True(result.SdkCleanupConfirmed);
+        Assert.Null(result.Manifest);
+        Assert.False(File.Exists(Path.Combine(request.WorkDirectory, "input.ACD")));
+        Assert.False(Directory.Exists(Path.Combine(request.WorkDirectory, "output")));
+    }
+
+    [Fact]
+    public async Task RefusesLinkReplacementDuringCapture()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var request = Request();
+        var outside = Path.Combine(root, "Outside.ACD");
+        File.WriteAllText(outside, "outside source");
+        var called = false;
+        var result = await new GenerationPipeline(new Exporter((_, _, _) =>
+        {
+            called = true;
+            throw new InvalidOperationException("A linked source reached the SDK.");
+        }), SigningTests.Signer(), _ =>
+        {
+            File.Delete(request.SourceAcdPath);
+            File.CreateSymbolicLink(request.SourceAcdPath, outside);
+        }).RunAsync(request, Operations, State, _ => { });
+        Assert.Equal("unsafePath", result.FailureCode);
+        Assert.False(called);
+        Assert.Null(result.Manifest);
+        Assert.False(File.Exists(Path.Combine(request.WorkDirectory, "input.ACD")));
+        Assert.Equal("outside source", File.ReadAllText(outside));
+    }
+
+    [Fact]
     public async Task GuardRefusesCompetingRequestBeforeCopy()
     {
         var first = Request();
@@ -276,6 +383,14 @@ public sealed class GenerationTests : IDisposable
     private static Exporter FixtureExporter(string name) => new((_, output, settled) =>
     {
         File.Copy(Fixture(name), output);
+        settled();
+        return Task.CompletedTask;
+    });
+
+    private static Exporter ExporterExpectingSource(string expected) => new((copy, output, settled) =>
+    {
+        Assert.Equal(expected, File.ReadAllText(copy));
+        File.Copy(Fixture("sample_structured_text.L5X"), output);
         settled();
         return Task.CompletedTask;
     });
