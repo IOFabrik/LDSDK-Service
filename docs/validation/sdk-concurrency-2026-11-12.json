@@ -1,0 +1,335 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-12",
+  "scope": "Isolated diagnostic clients; production SDK scheduling unchanged",
+  "environment": {
+    "os": "Windows 11",
+    "osBuild": "26200",
+    "sdkClient": "2.1.974",
+    "sdkServer": "2.1.974.0",
+    "dotnetRuntime": "10.0.12",
+    "buildSdk": "10.0.112",
+    "buildTarget": "Release; win-x64; framework-dependent net10.0"
+  },
+  "sources": {
+    "helperBaselineCommit": "1ac2d9e0da8276f16ac4aaeefefcd5cef1acdbe4",
+    "vendorCommit": "923a9675a53637515c8a5088ff7eed41a9b3eb82",
+    "v1SourceSha256": {
+      "ConcurrencyStudy.csproj": "40a43c834f64ea98f2dc54e6e7a5e2d85402ae9c7528d0099116ec6ba77945e6",
+      "Program.cs": "5d93865694674ec19906db3db8785e4b886af379395cad0db8c033ba3939bac0",
+      "packages.lock.json": "47da190a91729b7a8422c1a41d2ef0359cee24c72f0c8ef7179538cf2dc80683"
+    },
+    "v2SourceSha256": {
+      "ConcurrencyStudy.csproj": "40a43c834f64ea98f2dc54e6e7a5e2d85402ae9c7528d0099116ec6ba77945e6",
+      "packages.lock.json": "47da190a91729b7a8422c1a41d2ef0359cee24c72f0c8ef7179538cf2dc80683",
+      "Program.cs": "ac5b956523e9158fcaabcfe12662287726676806969a3f3c6759281b9747aaa6"
+    }
+  },
+  "fixtures": [
+    {
+      "file": "TemperatureControl.ACD",
+      "acdSha256": "7875df9ce37cf569e8ce2be362363beace5c1cd99f5c242af0c928f034629218",
+      "controller": "TemperatureControl",
+      "baselineGeneratedFiles": 35,
+      "baselineManifestFingerprint": "616f6ff940be31b402db790e02482a7fee7ed9178558038002d609e12850a161"
+    },
+    {
+      "file": "Equipment_Phase_Sequencer.ACD",
+      "acdSha256": "2d718086b6fc88565be7d4e8743a6e8aa5ec4f2be47ba85886da83a82327af22",
+      "controller": "Equipment_Phase_Sequencer",
+      "baselineGeneratedFiles": 72,
+      "baselineManifestFingerprint": "19be38ef03921791ef3ca37b258122b2f358d9ed407743c63a60534ce95fa258"
+    },
+    {
+      "file": "Delta_4_axis_PICK_PLACE_with_Orient.ACD",
+      "acdSha256": "31a4c8b587995c9cd1e45d87d9c61b2cc836601e791bb1be48390aa9d22a5e96",
+      "controller": "Delta_4_axis_PICK_PLACE_with_Orient",
+      "baselineGeneratedFiles": 108,
+      "baselineManifestFingerprint": "9b4aceafde46b044367255d1564feb3e2b1299215e913ad3fcc4c77b054eb71d"
+    }
+  ],
+  "cases": [
+    {
+      "id": "baseline",
+      "diagnosticVersion": "v1",
+      "mode": "baseline",
+      "casePassed": true,
+      "plannedValidations": 3,
+      "completedValidations": 3,
+      "allCompletedOutputsMatchBaseline": true,
+      "sdkOpensSucceeded": 3,
+      "sdkExportsAttempted": 3,
+      "sdkExportsSucceeded": 3,
+      "sdkExportsFailed": 0,
+      "projectDisposalsSucceeded": 3,
+      "maximumOverlappingClientCalls": {
+        "open": 1,
+        "export": 1,
+        "explode": 1
+      },
+      "overlappingClientCallsByRound": {
+        "1": {}
+      },
+      "elapsedMonotonicSeconds": 88.2857013,
+      "originalFixturesUnchanged": true,
+      "cleanupConfirmed": true,
+      "errors": []
+    },
+    {
+      "id": "held-concurrent",
+      "diagnosticVersion": "v1",
+      "mode": "held-concurrent",
+      "casePassed": false,
+      "plannedValidations": 9,
+      "completedValidations": 0,
+      "allCompletedOutputsMatchBaseline": null,
+      "sdkOpensSucceeded": 3,
+      "sdkExportsAttempted": 3,
+      "sdkExportsSucceeded": 1,
+      "sdkExportsFailed": 2,
+      "projectDisposalsSucceeded": 3,
+      "maximumOverlappingClientCalls": {
+        "open": 1,
+        "export": 3,
+        "explode": 0
+      },
+      "overlappingClientCallsByRound": {
+        "1": {
+          "export": 3,
+          "explode": 0
+        },
+        "2": {
+          "export": 0,
+          "explode": 0
+        },
+        "3": {
+          "export": 0,
+          "explode": 0
+        }
+      },
+      "elapsedMonotonicSeconds": 63.1127051,
+      "originalFixturesUnchanged": true,
+      "cleanupConfirmed": true,
+      "errors": [
+        {
+          "fixture": "TemperatureControl",
+          "type": "RockwellAutomation.LogixDesigner.OperationFailedException",
+          "message": "Crc mismatch in received project file."
+        },
+        {
+          "fixture": "Equipment_Phase_Sequencer",
+          "type": "RockwellAutomation.LogixDesigner.OperationFailedException",
+          "message": "Crc mismatch in received project file."
+        }
+      ]
+    },
+    {
+      "id": "open-2",
+      "diagnosticVersion": "v1",
+      "mode": "open-2",
+      "casePassed": true,
+      "plannedValidations": 6,
+      "completedValidations": 6,
+      "allCompletedOutputsMatchBaseline": true,
+      "sdkOpensSucceeded": 6,
+      "sdkExportsAttempted": 6,
+      "sdkExportsSucceeded": 6,
+      "sdkExportsFailed": 0,
+      "projectDisposalsSucceeded": 6,
+      "maximumOverlappingClientCalls": {
+        "open": 2,
+        "export": 2,
+        "explode": 2
+      },
+      "overlappingClientCallsByRound": {
+        "1": {
+          "open": 2,
+          "export": 2,
+          "explode": 2
+        },
+        "2": {
+          "open": 2,
+          "export": 2,
+          "explode": 2
+        },
+        "3": {
+          "open": 2,
+          "export": 2,
+          "explode": 2
+        }
+      },
+      "elapsedMonotonicSeconds": 112.0712401,
+      "originalFixturesUnchanged": true,
+      "cleanupConfirmed": true,
+      "errors": []
+    },
+    {
+      "id": "v2-held-concurrent",
+      "diagnosticVersion": "v2",
+      "mode": "held-concurrent",
+      "casePassed": false,
+      "plannedValidations": 9,
+      "completedValidations": 6,
+      "allCompletedOutputsMatchBaseline": true,
+      "sdkOpensSucceeded": 3,
+      "sdkExportsAttempted": 9,
+      "sdkExportsSucceeded": 7,
+      "sdkExportsFailed": 2,
+      "projectDisposalsSucceeded": 3,
+      "maximumOverlappingClientCalls": {
+        "open": 1,
+        "export": 3,
+        "explode": 3
+      },
+      "overlappingClientCallsByRound": {
+        "1": {
+          "export": 3,
+          "explode": 3
+        },
+        "2": {
+          "export": 3,
+          "explode": 3
+        },
+        "3": {
+          "export": 3,
+          "explode": 0
+        }
+      },
+      "elapsedMonotonicSeconds": 65.5269342,
+      "originalFixturesUnchanged": true,
+      "cleanupConfirmed": true,
+      "errors": [
+        {
+          "fixture": "TemperatureControl",
+          "type": "RockwellAutomation.LogixDesigner.OperationFailedException",
+          "message": "Crc mismatch in received project file."
+        },
+        {
+          "fixture": "Equipment_Phase_Sequencer",
+          "type": "RockwellAutomation.LogixDesigner.OperationFailedException",
+          "message": "Crc mismatch in received project file."
+        }
+      ]
+    },
+    {
+      "id": "v2-held-serial",
+      "diagnosticVersion": "v2",
+      "mode": "held-serial",
+      "casePassed": true,
+      "plannedValidations": 3,
+      "completedValidations": 3,
+      "allCompletedOutputsMatchBaseline": true,
+      "sdkOpensSucceeded": 3,
+      "sdkExportsAttempted": 3,
+      "sdkExportsSucceeded": 3,
+      "sdkExportsFailed": 0,
+      "projectDisposalsSucceeded": 3,
+      "maximumOverlappingClientCalls": {
+        "open": 1,
+        "export": 1,
+        "explode": 3
+      },
+      "overlappingClientCallsByRound": {
+        "1": {
+          "explode": 3
+        }
+      },
+      "elapsedMonotonicSeconds": 59.2525234,
+      "originalFixturesUnchanged": true,
+      "cleanupConfirmed": true,
+      "errors": []
+    },
+    {
+      "id": "v2-open-3",
+      "diagnosticVersion": "v2",
+      "mode": "open-3",
+      "casePassed": true,
+      "plannedValidations": 9,
+      "completedValidations": 9,
+      "allCompletedOutputsMatchBaseline": true,
+      "sdkOpensSucceeded": 9,
+      "sdkExportsAttempted": 9,
+      "sdkExportsSucceeded": 9,
+      "sdkExportsFailed": 0,
+      "projectDisposalsSucceeded": 9,
+      "maximumOverlappingClientCalls": {
+        "open": 3,
+        "export": 3,
+        "explode": 3
+      },
+      "overlappingClientCallsByRound": {
+        "1": {
+          "open": 3,
+          "export": 3,
+          "explode": 3
+        },
+        "2": {
+          "open": 3,
+          "export": 3,
+          "explode": 3
+        },
+        "3": {
+          "open": 3,
+          "export": 3,
+          "explode": 3
+        }
+      },
+      "elapsedMonotonicSeconds": 161.8721908,
+      "originalFixturesUnchanged": true,
+      "cleanupConfirmed": true,
+      "errors": []
+    },
+    {
+      "id": "v2-recovery",
+      "diagnosticVersion": "v2",
+      "mode": "recovery",
+      "casePassed": true,
+      "plannedValidations": 3,
+      "completedValidations": 3,
+      "allCompletedOutputsMatchBaseline": true,
+      "sdkOpensSucceeded": 3,
+      "sdkExportsAttempted": 3,
+      "sdkExportsSucceeded": 3,
+      "sdkExportsFailed": 0,
+      "projectDisposalsSucceeded": 3,
+      "maximumOverlappingClientCalls": {
+        "open": 1,
+        "export": 1,
+        "explode": 1
+      },
+      "overlappingClientCallsByRound": {
+        "1": {}
+      },
+      "elapsedMonotonicSeconds": 68.3869069,
+      "originalFixturesUnchanged": true,
+      "cleanupConfirmed": true,
+      "errors": []
+    }
+  ],
+  "verification": {
+    "archiveSha256": "c21b764f7de930ea8ea8054baf0621221b9fcaf747dc706f0814862a6dd0fd61",
+    "outputsRehashedFromActualFiles": 30,
+    "generatedFilesRehashed": 2041,
+    "privateAcdCopiesRehashed": 31,
+    "hostOriginalFixturesUnchanged": true,
+    "guestOriginalFixturesUnchanged": true,
+    "finalSdkGuardAvailable": true,
+    "noRemainingStudyProcessOrStateRecord": true
+  },
+  "finalState": {
+    "sdkServiceRunning": true,
+    "perUserGuardAvailable": true,
+    "activeStudyOrHelperProcesses": 0,
+    "unresolvedSdkStateRecords": 0,
+    "sequentialRecoveryPassed": true
+  },
+  "excludedSetupAttempt": "Detached SSH client ended during an open; evidence retained and verified Windows restart completed before trials",
+  "interpretation": {
+    "simultaneousOpensVendorProhibited": true,
+    "serverParallelExecutionProven": false,
+    "crcRootCauseIdentified": false,
+    "productionSdkSerializationRetained": true,
+    "sourceBasenamesEliminatedFailures": false
+  },
+  "retention": "Raw artifacts retained in the testing workspace; archive SHA-256 in verification identifies the exact evidence"
+}

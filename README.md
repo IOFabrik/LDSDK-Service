@@ -12,6 +12,7 @@ See [building and testing the helper](docs/helper-development.md). The public pr
 
 - [Implementation phases](docs/implementation-phases.md)
 - [Manual conversion and merge design](docs/manual-conversion-and-merge.md)
+- [SDK concurrency limits and Windows validation](docs/sdk-concurrency.md)
 - [Glossary](GLOSSARY.md)
 - [Historical automatic capture plan](docs/automatic-capture.md)
 - [Historical decision to store ACD and exploded files in automatic revisions](docs/adr/0001-store-acd-and-exploded-files.md)
