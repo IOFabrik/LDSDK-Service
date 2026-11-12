@@ -6,7 +6,7 @@ The helper is a private conversion worker. Protocol v3 (helper 0.3.2) returns a 
 
 The worker accepts one explicit request, validates the Phase 1 filename rule and physical paths, captures a private ACD copy with bounded retries, exports through the installed SDK, and calls `L5xExploder.Explode` directly with `L5xDefaultConfig.DefaultConfig`, default serialization options and the vendor persistence service. Later changes to the live ACD are irrelevant to that invocation.
 
-One share-denying per-user lock refuses competing helper processes without copying or queuing. When the helper exits, Windows releases its lock and a new request can use a fresh private copy. The worker does not stage, commit, publish a preview folder, set Windows Hidden, or change repository rules.
+One share-denying per-user lock refuses competing helper processes without copying or queuing. After normal completion and confirmed SDK cleanup, a new request can use a fresh private copy. Windows releases the lock when the helper exits, but lock availability alone does not prove SDK cleanup after interruption. Keep production SDK work serialized; the [SDK concurrency study](sdk-concurrency.md) records the vendor restriction and reproduced export failures. The worker does not stage, commit, publish a preview folder, set Windows Hidden, or change repository rules.
 
 The agreed manual MVP uses repository-local inputs, one active operation without a queue, blocking progress without cancellation, and ordinary Save Changes afterward. Older phase documents still contain broader proposals; they are not the implementation profile for this worker.
 
@@ -53,6 +53,8 @@ dotnet test tests/LDSDK.Core.Tests/LDSDK.Core.Tests.csproj --no-restore
 These tests inject an exporter and exercise copy semantics, source changes after copying, refusal before copying when busy, retry after interruption, disposal failures, path validation, stale artifacts, atomic result writes, Structured Text metadata and the vendor's protected-AOI dependency checks. They require no Rockwell SDK installation or client package.
 
 ## Windows SDK checks
+
+The [SDK concurrency study](sdk-concurrency.md) records verified behavior for client `2.1.974` and server `2.1.974.0`. Successful simultaneous-open trials coexist with intermittent concurrent-export CRC failures. They do not establish a supported parallel conversion mode.
 
 Use only approved offline ACD examples. After transferring the helper and fixtures, run:
 
