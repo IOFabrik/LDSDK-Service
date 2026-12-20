@@ -1,6 +1,6 @@
 # Automatic Studio 5000 capture
 
-Status: Historical automatic capture design recorded on October 6, 2026. The current release plan is [implementation phases](implementation-phases.md), with workflow boundaries in [manual conversion and merge](manual-conversion-and-merge.md).
+This historical proposal dates to October 6, 2026. Later plans covered [implementation phases](implementation-phases.md) and [manual conversion and merge](manual-conversion-and-merge.md). See the [README](../README.md) for the current helper and license.
 
 The automatic monitoring, automatic revisions, and version targets below describe the earlier design, not the current phases. Phase 1 is a filename-only Generate preview dummy with no SDK process or generated files. Later conversion is explicitly requested; supported SDK/Studio versions and Q21, Q22, and Q23 remain undecided. This historical document does not settle those decisions or define a current installed release gate.
 
@@ -42,9 +42,8 @@ Each automatic revision contains the captured ACD and the exploded files derived
 
 - The executable performs conversion and explosion only. IOFabrik owns capture scheduling and Git.
 - Bundle the helper through the managed tools mechanism. Require an existing compatible, activated Studio and SDK installation. Provide prerequisite checks and recovery guidance.
-- Keep `LDSDK-Service` private. Its original implementation is closed source. Do not adopt an MIT license for this repository.
-- Place the capture worker and UI integration in IOFabrik's existing public app repository. Keep conversion and explosion implementation in this private repository.
-- Keep the helper's source private and include the compiled helper in the normal Windows installer for app users. Source privacy does not restrict binary availability in this release.
+- The original proposal kept the helper source private and bundled the executable with the Windows installer. The [source policy decision](adr/0003-private-helper-with-public-app-integration.md) has since been superseded.
+- Place the capture worker and UI integration in the app repository. Keep conversion and explosion in `LDSDK-Service`.
 - Preserve the licenses and notices of reused third-party source. Resolve SDK client binary redistribution before packaging.
 
 ## Excluded work
@@ -81,7 +80,7 @@ flowchart LR
 
 The helper's proposed contract accepts an ACD input and a fresh output directory. It returns structured success or failure information, artifact paths, and tool versions. It needs noninteractive execution, cancellation, and a timeout suitable for measured SDK workloads. A zero exit code without the required output is a failure.
 
-Place the capture worker and UI changes in the existing public IOFabrik app repository. Keep the conversion and explosion implementation in the private `LDSDK-Service` repository. This preserves the existing app build and Git ownership without introducing private app components. The official Windows installer includes the compiled helper.
+This proposal assigned UI and Git operations to the app repository and conversion to `LDSDK-Service`. It called for the Windows installer to include the helper.
 
 ## Capture flow
 
@@ -153,7 +152,7 @@ SDK availability, concurrent use with Studio, and client distribution remain tec
 ## Delivery plan
 
 1. Prove unattended export and explosion on an activated Windows machine while Studio remains open. Test the version 32 onward matrix, locked files, protected content, and large projects. Measure conversion duration and settle timeouts.
-2. Build the private conversion helper from pinned dependencies. Establish explicit inputs, structured outputs, artifact validation, cancellation, and failure classification. Resolve client packaging and preserve third-party notices.
+2. Build the conversion helper from pinned dependencies. Establish explicit inputs, structured outputs, artifact validation, cancellation, and failure classification. Resolve client packaging and preserve third-party notices.
 3. Add IOFabrik project configuration and a backend capture worker. Implement consistent copies, the running and latest-pending policy, persisted pauses, startup reconciliation, and bounded retry behavior.
 4. Add isolated commits, LFS handling, recoverable publication, and backend repository coordination. Integrate branch and project transitions, ACD closure confirmation, and suppression of the app's own file events.
 5. Integrate Save Changes, Undo Last Save, status, and recovery into existing providers and UI primitives. Regenerate Wails bindings for exposed Go API changes. Preserve the existing viewer scope.

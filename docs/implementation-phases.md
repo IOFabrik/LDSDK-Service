@@ -1,6 +1,6 @@
 # LDSDK implementation phases
 
-Status: Design aligned with [Phase 1](https://github.com/IOFabrik/LDSDK-Service/issues/1) and its [documentation child](https://github.com/IOFabrik/LDSDK-Service/issues/6). Each phase tracks a complete installed release. This plan does not assert that a release gate has passed.
+This plan records the release criteria proposed in [Phase 1](https://github.com/IOFabrik/LDSDK-Service/issues/1) and its [documentation issue](https://github.com/IOFabrik/LDSDK-Service/issues/6). See the [README](../README.md) for current behavior and installation requirements.
 
 The [manual conversion and merge design](manual-conversion-and-merge.md) defines the workflow boundaries. The earlier [automatic capture plan](automatic-capture.md) is historical and does not define these phases.
 
@@ -40,7 +40,7 @@ Close the Phase 1 umbrella only when this installed Windows x64 gate passes. No 
 
 ## Phase 2: Manual conversion and representation-aware saves
 
-[Phase 2](https://github.com/IOFabrik/LDSDK-Service/issues/2) depends on Phase 1. It introduces real conversion only after an explicit engineer request, a compatible private helper, validated exploded output, stable managed identities, and representation-aware Save Changes. Extraction preserves the source ACD and creates no revision; Save Changes records the appropriate pair later and preserves unrelated staging and newer working contents.
+[Phase 2](https://github.com/IOFabrik/LDSDK-Service/issues/2) depends on Phase 1. It introduces real conversion only after an explicit engineer request, a compatible helper, validated exploded output, stable managed identities, and representation-aware Save Changes. Extraction preserves the source ACD and creates no revision; Save Changes records the appropriate pair later and preserves unrelated staging and newer working contents.
 
 This phase must implement and recheck real conversion eligibility, repository identity, output ownership, and publication conditions. Phase 1 supplies only the filename result. It supplies neither effective Git-ignore validation nor ignore setup; the deferred ignore workflow has no assigned phase. Define the required handling of effective ignore rules before real conversion, and test changed rules. Historical merge inputs require their own validation in Phase 3.
 
