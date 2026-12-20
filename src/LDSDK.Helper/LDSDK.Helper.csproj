@@ -27,6 +27,8 @@
   <ItemGroup>
     <Content Include="$(NuGetPackageRoot)rockwellautomation.logixdesigner.csclient/2.1.974/FtspAdapter/FtspAdapter.exe"
              Link="FtspAdapter.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../LICENSE" Link="notices/LDSDK-Service-LICENSE.txt"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../vendor/custom-tools/LICENSE" Link="notices/custom-tools-LICENSE.txt"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="$(NuGetPackageRoot)bouncycastle.cryptography/2.7.0/LICENSE.md" Link="notices/BouncyCastle-LICENSE.md"

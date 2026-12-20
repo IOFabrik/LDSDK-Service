@@ -1,6 +1,6 @@
 # Studio 5000 conversion and managed merges
 
-IOFabrik's current design covers explicit conversion of saved ACD projects and verified managed merges. The [implementation phases](docs/implementation-phases.md) distinguish the Phase 1 preview placeholder from later real conversion.
+These terms cover the [conversion helper](README.md) and the [implementation plan](docs/implementation-phases.md) for managed merges.
 
 ## Language
 
@@ -8,7 +8,7 @@ IOFabrik's current design covers explicit conversion of saved ACD projects and v
 A filename classification: the file's basename has a nonempty stem, exactly one dot, and an ACD extension without regard to letter case. Parent directory names, tracking, and Git-ignore status are outside this classification.
 
 **Generate preview**:
-The file-browser action associated with an ACD preview. Its Phase 1 form is a placeholder, not a generated preview.
+The action that asks the helper to convert a saved ACD project. The original Phase 1 plan described a placeholder for this action.
 
 **Conversion eligibility**:
 The conditions a saved ACD must satisfy for a requested real conversion. Filename eligibility alone does not establish conversion eligibility.
@@ -36,7 +36,7 @@ The branch currently selected for the open project in IOFabrik.
 
 ## Historical automatic capture language
 
-These terms belong to the [older automatic capture design](docs/automatic-capture.md), not the current implementation phases.
+These terms belong to the [older automatic capture design](docs/automatic-capture.md).
 
 **Monitored project**:
 The project open in IOFabrik for which the engineer enabled automatic capture in the earlier design.
