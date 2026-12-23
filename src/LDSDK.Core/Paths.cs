@@ -31,20 +31,27 @@ public static class GenerationPaths
     {
         ValidateEnvelope(request, operationsRoot);
 
-        var source = RequirePhysicalPath(request.SourceAcdPath);
-        if (!IsEligibleName(Path.GetFileName(source)) || !File.Exists(source)
+        // Refuse reused operation storage rather than accepting stale artifacts.
+        var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "request.json", "diagnostics.log" };
+        var source = RequirePhysicalPath(request.SourcePath);
+        if (request.Operation == "rebuild")
+        {
+            // The app materializes merged files here, so nothing else can edit them.
+            if (source != Path.Combine(Path.GetFullPath(request.WorkDirectory), "input") || !Directory.Exists(source))
+                throw new GenerationFailure("invalidSource", "The project files must belong to this operation.");
+            allowed.Add("input");
+        }
+        else if (!IsEligibleName(Path.GetFileName(source)) || !File.Exists(source)
             || (File.GetAttributes(source) & FileAttributes.Directory) != 0)
             throw new GenerationFailure("invalidSource", "Select an eligible ACD file.");
 
-        // Refuse reused operation storage rather than accepting stale artifacts.
-        var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "request.json", "diagnostics.log" };
         if (Directory.EnumerateFileSystemEntries(request.WorkDirectory).Any(p => !allowed.Contains(Path.GetFileName(p))))
             throw new GenerationFailure("invalidWorkDirectory", "Use a fresh operation directory.");
     }
 
     public static void ValidateEnvelope(GenerateRequest request, string operationsRoot)
     {
-        if (request.ProtocolVersion != Protocol.Version || request.Operation != "exportExplode"
+        if (request.ProtocolVersion != Protocol.Version || request.Operation is not ("exportExplode" or "rebuild")
             || !Guid.TryParseExact(request.OperationId, "D", out _))
             throw new GenerationFailure("invalidRequest", "Unsupported request or operation identifier.");
 

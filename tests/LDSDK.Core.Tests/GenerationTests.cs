@@ -39,11 +39,11 @@ public sealed class GenerationTests : IDisposable
     public async Task CopiesOnceAndUsesCopyAfterSourceChanges()
     {
         var request = Request();
-        var expectedSource = GenerationPipeline.HashFile(request.SourceAcdPath);
+        var expectedSource = GenerationPipeline.HashFile(request.SourcePath);
         var stages = new List<string>();
         var exporter = new Exporter((copy, output, settled) =>
         {
-            File.WriteAllText(request.SourceAcdPath, "later Studio save");
+            File.WriteAllText(request.SourcePath, "later Studio save");
             Assert.Equal("original source", File.ReadAllText(copy));
             File.Copy(Fixture("sample_structured_text.L5X"), output);
             settled();
@@ -52,7 +52,7 @@ public sealed class GenerationTests : IDisposable
         var result = await new GenerationPipeline(exporter, SigningTests.Signer()).RunAsync(request, Operations, State, p => stages.Add(p.Stage));
         Assert.True(result.Success);
         Assert.Equal(new[] { "copy", "export", "explode" }, stages);
-        Assert.Equal("later Studio save", File.ReadAllText(request.SourceAcdPath));
+        Assert.Equal("later Studio save", File.ReadAllText(request.SourcePath));
         Assert.False(File.Exists(Path.Combine(request.WorkDirectory, "input.ACD")));
         Assert.False(File.Exists(Path.Combine(request.WorkDirectory, "export.L5X")));
         Assert.NotEmpty(Directory.GetFiles(result.OutputRoot!, "*.st", SearchOption.AllDirectories));
@@ -89,8 +89,8 @@ public sealed class GenerationTests : IDisposable
     public async Task CapturesSourceWhileStudioKeepsWritableHandleOpen()
     {
         var request = Request();
-        var expected = GenerationPipeline.HashFile(request.SourceAcdPath);
-        using (var writer = new FileStream(request.SourceAcdPath, FileMode.Open,
+        var expected = GenerationPipeline.HashFile(request.SourcePath);
+        using (var writer = new FileStream(request.SourcePath, FileMode.Open,
             FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
         {
             var result = await Run(request, new Exporter((copy, output, settled) =>
@@ -105,7 +105,7 @@ public sealed class GenerationTests : IDisposable
             Assert.Equal(expected.SizeBytes, result.Manifest.Source.SizeBytes);
             Assert.False(File.Exists(Path.Combine(request.WorkDirectory, "input.ACD")));
         }
-        Assert.Equal("original source", File.ReadAllText(request.SourceAcdPath));
+        Assert.Equal("original source", File.ReadAllText(request.SourcePath));
     }
 
     [Fact]
@@ -113,7 +113,7 @@ public sealed class GenerationTests : IDisposable
     {
         var request = Request();
         var called = false;
-        using var exclusive = new FileStream(request.SourceAcdPath, FileMode.Open,
+        using var exclusive = new FileStream(request.SourcePath, FileMode.Open,
             FileAccess.ReadWrite, FileShare.None);
         var result = await Run(request, new Exporter((_, _, _) =>
         {
@@ -143,8 +143,8 @@ public sealed class GenerationTests : IDisposable
         }), SigningTests.Signer()).RunAsync(request, Operations, State, progress =>
         {
             if (progress.Stage != "copy") return;
-            File.Delete(request.SourceAcdPath);
-            File.CreateSymbolicLink(request.SourceAcdPath, outside);
+            File.Delete(request.SourcePath);
+            File.CreateSymbolicLink(request.SourcePath, outside);
         });
         Assert.Equal("unsafePath", result.FailureCode);
         Assert.False(called);
@@ -158,19 +158,19 @@ public sealed class GenerationTests : IDisposable
     {
         var request = Request();
         var captured = 0;
-        var modified = File.GetLastWriteTimeUtc(request.SourceAcdPath);
+        var modified = File.GetLastWriteTimeUtc(request.SourcePath);
         var result = await new GenerationPipeline(ExporterExpectingSource("modified source"),
             SigningTests.Signer(), attempt =>
             {
                 captured++;
                 if (attempt != 1) return;
-                File.WriteAllText(request.SourceAcdPath, "modified source");
-                File.SetLastWriteTimeUtc(request.SourceAcdPath, modified);
+                File.WriteAllText(request.SourcePath, "modified source");
+                File.SetLastWriteTimeUtc(request.SourcePath, modified);
             }).RunAsync(request, Operations, State, _ => { });
         Assert.True(result.Success, result.FailureCode);
         Assert.Equal(2, captured);
-        Assert.Equal(GenerationPipeline.HashFile(request.SourceAcdPath).Sha256, result.Manifest!.Source.Sha256);
-        Assert.Equal("modified source", File.ReadAllText(request.SourceAcdPath));
+        Assert.Equal(GenerationPipeline.HashFile(request.SourcePath).Sha256, result.Manifest!.Source.Sha256);
+        Assert.Equal("modified source", File.ReadAllText(request.SourcePath));
     }
 
     [Fact]
@@ -187,12 +187,12 @@ public sealed class GenerationTests : IDisposable
                 if (attempt != 1) return;
                 // Windows can rename an open shared-delete file but refuses
                 // replacing that open destination through File.Move overwrite.
-                File.Move(request.SourceAcdPath, request.SourceAcdPath + ".old");
-                File.Move(replacement, request.SourceAcdPath);
+                File.Move(request.SourcePath, request.SourcePath + ".old");
+                File.Move(replacement, request.SourcePath);
             }).RunAsync(request, Operations, State, _ => { });
         Assert.True(result.Success, result.FailureCode);
         Assert.Equal(2, captured);
-        Assert.Equal(GenerationPipeline.HashFile(request.SourceAcdPath).Sha256, result.Manifest!.Source.Sha256);
+        Assert.Equal(GenerationPipeline.HashFile(request.SourcePath).Sha256, result.Manifest!.Source.Sha256);
     }
 
     [Fact]
@@ -203,15 +203,15 @@ public sealed class GenerationTests : IDisposable
         var captured = 0;
         var replacement = Path.Combine(root, "replacement.ACD");
         File.WriteAllText(replacement, "original source");
-        File.SetCreationTimeUtc(replacement, File.GetCreationTimeUtc(request.SourceAcdPath));
-        File.SetLastWriteTimeUtc(replacement, File.GetLastWriteTimeUtc(request.SourceAcdPath));
+        File.SetCreationTimeUtc(replacement, File.GetCreationTimeUtc(request.SourcePath));
+        File.SetLastWriteTimeUtc(replacement, File.GetLastWriteTimeUtc(request.SourcePath));
         var result = await new GenerationPipeline(ExporterExpectingSource("original source"),
             SigningTests.Signer(), attempt =>
             {
                 captured++;
                 if (attempt != 1) return;
-                File.Move(request.SourceAcdPath, request.SourceAcdPath + ".old");
-                File.Move(replacement, request.SourceAcdPath);
+                File.Move(request.SourcePath, request.SourcePath + ".old");
+                File.Move(replacement, request.SourcePath);
             }).RunAsync(request, Operations, State, _ => { });
         Assert.True(result.Success, result.FailureCode);
         Assert.Equal(2, captured);
@@ -230,7 +230,7 @@ public sealed class GenerationTests : IDisposable
         }), SigningTests.Signer(), attempt =>
         {
             captured++;
-            File.WriteAllText(request.SourceAcdPath, $"source save {attempt}");
+            File.WriteAllText(request.SourcePath, $"source save {attempt}");
         }).RunAsync(request, Operations, State, _ => { });
         Assert.False(result.Success);
         Assert.Equal("sourceChanged", result.FailureCode);
@@ -256,8 +256,8 @@ public sealed class GenerationTests : IDisposable
             throw new InvalidOperationException("A linked source reached the SDK.");
         }), SigningTests.Signer(), _ =>
         {
-            File.Delete(request.SourceAcdPath);
-            File.CreateSymbolicLink(request.SourceAcdPath, outside);
+            File.Delete(request.SourcePath);
+            File.CreateSymbolicLink(request.SourcePath, outside);
         }).RunAsync(request, Operations, State, _ => { });
         Assert.Equal("unsafePath", result.FailureCode);
         Assert.False(called);
@@ -277,11 +277,11 @@ public sealed class GenerationTests : IDisposable
             SigningTests.Signer(), attempt =>
             {
                 captured++;
-                if (attempt == 1) File.WriteAllText(request.SourceAcdPath, changedSource);
+                if (attempt == 1) File.WriteAllText(request.SourcePath, changedSource);
             }).RunAsync(request, Operations, State, _ => { });
         Assert.True(result.Success, result.FailureCode);
         Assert.Equal(2, captured);
-        Assert.Equal(changedSource, File.ReadAllText(request.SourceAcdPath));
+        Assert.Equal(changedSource, File.ReadAllText(request.SourcePath));
         Assert.Equal(changedSource.Length, result.Manifest!.Source.SizeBytes);
     }
 
@@ -300,8 +300,8 @@ public sealed class GenerationTests : IDisposable
         }), SigningTests.Signer(), attempt =>
         {
             captured++;
-            if (grow) File.AppendAllText(request.SourceAcdPath, "appended");
-            else File.WriteAllText(request.SourceAcdPath, new string('s', 15 - attempt));
+            if (grow) File.AppendAllText(request.SourcePath, "appended");
+            else File.WriteAllText(request.SourcePath, new string('s', 15 - attempt));
         }).RunAsync(request, Operations, State, _ => { });
         Assert.False(result.Success);
         Assert.Equal("sourceChanged", result.FailureCode);
@@ -377,7 +377,7 @@ public sealed class GenerationTests : IDisposable
         if (!expected) Assert.Equal("explodeFailed", result.FailureCode);
         Assert.True(result.SdkCleanupConfirmed);
         // No publication, Git actions or sibling output can occur in this helper.
-        Assert.False(Directory.Exists(Path.ChangeExtension(request.SourceAcdPath, ".preview")));
+        Assert.False(Directory.Exists(Path.ChangeExtension(request.SourcePath, ".preview")));
     }
 
     [Fact]
@@ -398,8 +398,8 @@ public sealed class GenerationTests : IDisposable
         if (OperatingSystem.IsWindows()) return;
         var request = Request();
         var linked = Path.Combine(root, "Linked.ACD");
-        File.CreateSymbolicLink(linked, request.SourceAcdPath);
-        var result = await Run(request with { SourceAcdPath = linked }, FixtureExporter("sample_structured_text.L5X"));
+        File.CreateSymbolicLink(linked, request.SourcePath);
+        var result = await Run(request with { SourcePath = linked }, FixtureExporter("sample_structured_text.L5X"));
         Assert.Equal("unsafePath", result.FailureCode);
         var alias = Path.Combine(root, "alias");
         Directory.CreateSymbolicLink(alias, Operations);
@@ -428,7 +428,7 @@ public sealed class GenerationTests : IDisposable
         Assert.False(File.Exists(path + ".tmp"));
     }
 
-    private Task<GenerateResult> Run(GenerateRequest request, ILogixExporter exporter) =>
+    private Task<GenerateResult> Run(GenerateRequest request, ILogixConverter exporter) =>
         new GenerationPipeline(exporter, SigningTests.Signer()).RunAsync(request, Operations, State, _ => { });
 
     private static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, "fixtures", name);
@@ -447,9 +447,9 @@ public sealed class GenerationTests : IDisposable
         return Task.CompletedTask;
     });
 
-    private sealed class Exporter(Func<string, string, Action, Task> action) : ILogixExporter
+    private sealed class Exporter(Func<string, string, Action, Task> action) : ILogixConverter
     {
-        public Task ExportAsync(string copiedAcd, string exportedL5x, Action settled) => action(copiedAcd, exportedL5x, settled);
+        public Task ConvertAsync(string source, string destination, Action settled) => action(source, destination, settled);
     }
 
     public void Dispose()

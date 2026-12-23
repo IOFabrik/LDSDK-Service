@@ -26,7 +26,7 @@ try
     if (!OperatingSystem.IsWindows() || RuntimeInformation.ProcessArchitecture != Architecture.X64)
         result = new(Protocol.Version, request.OperationId, false, FailureCode: "platformUnavailable");
     else
-        result = await new GenerationPipeline(new LogixExporter(), LoadSigner()).RunAsync(request, operations, state,
+        result = await new GenerationPipeline(new LogixConverter(), LoadSigner()).RunAsync(request, operations, state,
             update => progress.WriteLine(JsonSerializer.Serialize(update, Protocol.Json)));
     Protocol.WriteAtomic(Path.Combine(request.WorkDirectory, "result.json"), result);
     return result.Success ? 0 : 1;
@@ -42,7 +42,7 @@ catch (Exception error)
 
 static ManifestSigner LoadSigner()
 {
-    using var resource = typeof(LogixExporter).Assembly.GetManifestResourceStream("LDSDK.SigningSeed")
+    using var resource = typeof(LogixConverter).Assembly.GetManifestResourceStream("LDSDK.SigningSeed")
         ?? throw new GenerationFailure("signingUnavailable", "The helper signing credential is missing.");
     var seed = new byte[32];
     resource.ReadExactly(seed);

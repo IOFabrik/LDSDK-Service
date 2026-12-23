@@ -5,8 +5,8 @@ namespace LDSDK.Core;
 
 public static class Protocol
 {
-    public const int Version = 3;
-    public const string HelperVersion = "0.3.2";
+    public const int Version = 4;
+    public const string HelperVersion = "0.4.0";
     public const string VendorRevision = "923a9675a53637515c8a5088ff7eed41a9b3eb82";
     public static readonly JsonSerializerOptions Json = new()
     {
@@ -30,7 +30,8 @@ public sealed record GenerateRequest(
     int ProtocolVersion,
     string OperationId,
     string Operation,
-    string SourceAcdPath,
+    // An ACD for exportExplode, or the operation's own exploded input for rebuild.
+    string SourcePath,
     string WorkDirectory);
 
 public sealed record GenerateResult(
@@ -41,7 +42,9 @@ public sealed record GenerateResult(
     string? FailureCode = null,
     string? DiagnosticReference = null,
     bool SdkCleanupConfirmed = true,
-    SignedManifest? Manifest = null);
+    SignedManifest? Manifest = null,
+    IReadOnlyList<string>? Differences = null,
+    IReadOnlyList<string>? Unchecked = null);
 
 public sealed record FileDigest(string Sha256, long SizeBytes);
 public sealed record GeneratedFile(string Path, string Sha256, long SizeBytes);

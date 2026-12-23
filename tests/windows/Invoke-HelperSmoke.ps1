@@ -10,11 +10,17 @@ $helper = Join-Path $HelperDirectory 'LDSDK.Helper.exe'
 $state = Join-Path $env:LOCALAPPDATA 'IOFabrik\LDSDK'
 $script:cases = New-Object System.Collections.Generic.List[object]
 
-function New-Request([string]$source) {
+function New-Request([string]$source, [string]$operation = 'exportExplode') {
     $id = [Guid]::NewGuid().ToString('D')
     $work = Join-Path $state ('operations\' + $id)
     New-Item -ItemType Directory -Path $work -Force | Out-Null
-    $request = @{protocolVersion=3; operationId=$id; operation='exportExplode'; sourceAcdPath=$source; workDirectory=$work}
+    if ($operation -eq 'rebuild') {
+        # A rebuild reads only project files that belong to its own operation.
+        New-Item -ItemType Directory -Path (Join-Path $work 'input') | Out-Null
+        Copy-Item -Recurse -LiteralPath (Join-Path $source 'RSLogix5000Content') -Destination (Join-Path $work 'input')
+        $source = Join-Path $work 'input'
+    }
+    $request = @{protocolVersion=4; operationId=$id; operation=$operation; sourcePath=$source; workDirectory=$work}
     [IO.File]::WriteAllText((Join-Path $work 'request.json'), ($request | ConvertTo-Json))
     return $request
 }
@@ -50,7 +56,8 @@ function Start-Helper($request, [switch]$WaitForExport) {
 function Complete-Helper($run) {
     # A test timeout does not prove SDK cleanup. Leave the helper and its guard
     # intact so a test timeout cannot interrupt unrelated vendor work.
-    if (-not $run.process.WaitForExit(180000)) { throw 'Helper test exceeded three minutes; inspect the still-running operation.' }
+    $minutes = if ($run.request.operation -eq 'rebuild') { 10 } else { 3 }
+    if (-not $run.process.WaitForExit($minutes * 60000)) { throw ('Helper test exceeded ' + $minutes + ' minutes; inspect the still-running operation.') }
     $elapsed = ([DateTime]::UtcNow - $run.started).TotalSeconds
     $out = $run.prefix + $run.stdout.Result
     $err = $run.stderr.Result
@@ -94,7 +101,25 @@ try {
         Require (Test-Path (Join-Path $content 'export-options.yaml')) 'Options are missing.'
         $root = [xml](Get-Content -Raw (Join-Path $content 'RSLogix5000Content.xml'))
         Record ('sample-' + $sample) $run @{sourcePreserved=$true; sourceSHA256=$before; softwareRevision=$root.RSLogix5000Content.SoftwareRevision; fileCount=@(Get-ChildItem $content -File -Recurse).Count}
+
+        # Build a new ACD from that preview and compare it with the same files.
+        $rebuild = Complete-Helper (Start-Helper (New-Request $run.result.outputRoot 'rebuild'))
+        Require ($rebuild.exitCode -eq 0 -and $rebuild.result.success) ('Rebuild failed for ' + $sample + ': ' + $rebuild.result.failureCode)
+        Require $rebuild.result.sdkCleanupConfirmed 'SDK cleanup was not confirmed after the rebuild.'
+        Require (($rebuild.stages -join ',') -eq 'reconstruct,build,export,explode') 'Unexpected rebuild stages.'
+        $acd = Join-Path $rebuild.request.workDirectory 'rebuilt.ACD'
+        Require ($rebuild.result.manifest.source.sha256 -eq (Get-FileHash -Algorithm SHA256 -LiteralPath $acd).Hash) 'The signed preview does not identify the new ACD.'
+        Require (-not (Test-Path (Join-Path $rebuild.request.workDirectory 'rebuilt.L5X'))) 'Temporary L5X remained after the rebuild.'
+        Record ('rebuild-' + $sample) $rebuild @{unchecked=@($rebuild.result.unchecked)}
     }
+
+    # Damaged project files must fail before the SDK starts.
+    $damaged = New-Request $run.result.outputRoot 'rebuild'
+    [IO.File]::WriteAllText((Join-Path $damaged.sourcePath 'RSLogix5000Content\RSLogix5000Content.xml'), '<<<<<<< conflict')
+    $run = Complete-Helper (Start-Helper $damaged)
+    Require ($run.result.failureCode -eq 'invalidInput') 'Damaged project files were accepted.'
+    Require ($run.stages -notcontains 'build') 'Damaged project files reached the SDK.'
+    Record 'damaged-input-refusal' $run @{sdkNotStarted=$true}
 
     # Start a real conversion, change only the test's live source after copying,
     # and send a competing request from a second independent helper process.

@@ -6,14 +6,14 @@ using RockwellAutomation.LogixDesigner.Logging;
 
 namespace LDSDK.Helper;
 
-internal sealed class LogixExporter : ILogixExporter
+internal sealed class LogixConverter : ILogixConverter
 {
-    public async Task ExportAsync(string copiedAcd, string exportedL5x, Action settled)
+    public async Task ConvertAsync(string source, string destination, Action settled)
     {
-        var project = await LogixProject.OpenLogixProjectAsync(copiedAcd, new StdOutEventLogger());
+        var project = await LogixProject.OpenLogixProjectAsync(source, new StdOutEventLogger());
         try
         {
-            await project.SaveAsAsync(exportedL5x, false);
+            await project.SaveAsAsync(destination, false);
         }
         finally
         {
