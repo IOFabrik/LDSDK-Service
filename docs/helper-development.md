@@ -1,6 +1,6 @@
 # Build and test the manual-generation helper
 
-LDSDK Helper 0.3.2 implements protocol v3. It returns an Ed25519-signed schema 2 manifest that identifies the captured ACD, every generated file, the export configuration, and the generator. The helper writes the prescribed `.gitattributes` and authenticates it with the generated files. The app verifies signature and bytes, sets only the mutable source locator, and publishes the record. The public contract, canonical signing format, reference vectors and verifier live in `IOFabrik/IOFabrik-CE`, under `internal/acdpair`, `internal/ldsdkprotocol`, and `docs/technical/infrastructure/Signed Preview Format.md`. There is no unsigned fallback or legacy-manifest migration.
+LDSDK Helper 0.4.0 implements protocol v4, which adds the `rebuild` operation. It returns an Ed25519-signed schema 2 manifest that identifies the captured ACD, every generated file, the export configuration, and the generator. The helper writes the prescribed `.gitattributes` and authenticates it with the generated files. The app verifies signature and bytes, sets only the mutable source locator, and publishes the record. The public contract, canonical signing format, reference vectors and verifier live in `IOFabrik/IOFabrik-CE`, under `internal/acdpair`, `internal/ldsdkprotocol`, and `docs/technical/infrastructure/Signed Preview Format.md`. There is no unsigned fallback or legacy-manifest migration.
 
 ## Scope
 
@@ -9,6 +9,28 @@ The worker accepts one explicit request, validates the Phase 1 filename rule and
 One share-denying per-user lock refuses competing helper processes without copying or queuing. After normal completion and confirmed SDK cleanup, a new request can use a fresh private copy. Windows releases the lock when the helper exits, but lock availability alone does not prove SDK cleanup after interruption. Keep production SDK work serialized; the [SDK concurrency study](sdk-concurrency.md) records the vendor restriction and reproduced export failures. The worker does not stage, commit, publish a preview folder, set Windows Hidden, or change repository rules.
 
 The agreed manual MVP uses repository-local inputs, one active operation without a queue, blocking progress without cancellation, and ordinary Save Changes afterward. Older phase documents still contain broader proposals; they are not the implementation profile for this worker.
+
+## Rebuild an ACD
+
+The `rebuild` operation builds a new ACD from exploded project files. IOFabrik copies the merged files into `input` inside the operation directory, so nothing else can edit them during the build. The helper then runs four stages:
+
+| Stage | Work | Failure codes |
+| --- | --- | --- |
+| `reconstruct` | Check the input and join it into a private L5X | `invalidInput` |
+| `build` | Save the L5X as `rebuilt.ACD` through the SDK | `buildFailed`, `invalidBuild`, `versionUnavailable` |
+| `export` | Export the new ACD to L5X | `exportFailed`, `invalidExport` |
+| `explode` | Split the export and compare it with the input | `explodeFailed`, `contentDiffers`, `sourceChanged` |
+
+The operation runs under the same per-user lock as preview generation. A failed rebuild returns no ACD.
+
+The comparison covers every file under `RSLogix5000Content`. It ignores `ProjectCreationDate`, which the SDK sets for each new ACD. Any other readable difference returns `contentDiffers` with the affected paths in `differences`. A successful result can still list content in `unchecked`:
+
+- A file path means that its encoded content differs. The SDK encodes protected content again, so different bytes do not show whether the content changed.
+- `safetyLock` means that the input holds a safety lock or signature. The new ACD may not keep it.
+
+A matching result shows that the ACD represents the input. It does not show that the project verifies in Studio 5000. In a round-trip test, the SDK built an ACD without errors after a referenced tag file was removed, and Studio 5000 then reported seven errors. An engineer must verify the ACD in Studio 5000 before using it.
+
+On success, `rebuilt.ACD` stays in the operation directory and the signed manifest identifies its bytes. The caller deletes the directory after use.
 
 ## Source and dependency pins
 
@@ -89,7 +111,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\windows\Invoke-Hel
   -ReportDirectory C:\Tests\results
 ```
 
-The script verifies all three included ACD samples, unchanged original hashes, expected output, temporary-file cleanup, source changes after copying, competing independent helper processes, Windows junction refusal, capture with an idle writable handle, and an exclusively locked-source copy failure. Its report includes timings and a SHA-256 manifest of the complete tested payload. A three-minute test bound leaves a timed-out helper alive with its operation guard; it does not pretend that killing it establishes SDK cleanup.
+The script verifies all three included ACD samples, a rebuild from each generated preview, refusal of damaged project files, unchanged original hashes, expected output, temporary-file cleanup, source changes after copying, competing independent helper processes, Windows junction refusal, capture with an idle writable handle, and an exclusively locked-source copy failure. Its report includes timings and a SHA-256 manifest of the complete tested payload. A bound of three minutes for each export and ten minutes for each rebuild leaves a timed-out helper alive with its operation guard; it does not pretend that killing it establishes SDK cleanup.
 
 This is helper CLI coverage. It does not establish app GUI behavior, publication rollback, Git-byte preservation, Hidden attributes, normal app exit waiting, managed-tool checksums or installed release readiness. Those remain app integration and release tests.
 

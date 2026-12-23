@@ -10,6 +10,9 @@ A filename classification: the file's basename has a nonempty stem, exactly one 
 **Generate preview**:
 The action that asks the helper to convert a saved ACD project. The original Phase 1 plan described a placeholder for this action.
 
+**Rebuild**:
+Building a new ACD project file from exploded project files, then comparing its export with those files.
+
 **Conversion eligibility**:
 The conditions a saved ACD must satisfy for a requested real conversion. Filename eligibility alone does not establish conversion eligibility.
 

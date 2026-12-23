@@ -4,6 +4,8 @@ LDSDK Service converts a saved Studio 5000 `.ACD` project into XML and text file
 
 The helper works on a private copy. It exports that copy to `.L5X` through the Logix Designer SDK, then splits the export into project components. IOFabrik verifies the result and publishes the preview beside the project. The desktop app handles all Git operations.
 
+The helper can also rebuild an `.ACD` from merged project files. It exports the new project again and compares the result with those files before returning it. See [Rebuild an ACD](docs/helper-development.md#rebuild-an-acd).
+
 ## Run the core tests
 
 You can test the conversion pipeline without a Rockwell installation or a product signing key. Install Git and .NET SDK 10.0.112 or a compatible patch as specified in [`global.json`](global.json). Run these commands from the repository root.
@@ -37,13 +39,13 @@ Follow the [build and test guide](docs/helper-development.md) to publish the hel
 
 ## Integrate the helper
 
-[Protocol v3](https://github.com/IOFabrik/IOFabrik-CE/blob/main/docs/technical/infrastructure/LDSDK%20Helper%20Protocol.md) defines the JSON request and response. Each request needs a fresh operation directory and an absolute path to `request.json`.
+[Protocol v4](https://github.com/IOFabrik/IOFabrik-CE/blob/main/docs/technical/infrastructure/LDSDK%20Helper%20Protocol.md) defines the JSON request and response. Each request needs a fresh operation directory and an absolute path to `request.json`.
 
 ```text
 LDSDK.Helper.exe --request <absolute-path-to-request.json>
 ```
 
-The helper reports `copy`, `export`, and `explode` as JSON progress records on standard output. On success, `result.json` points to the generated files and includes a [schema 2 manifest](https://github.com/IOFabrik/IOFabrik-CE/blob/main/docs/technical/infrastructure/Signed%20Preview%20Format.md). Its Ed25519 signature covers the captured source digest and the inventory of generated files.
+The helper reports `copy`, `export`, and `explode` as JSON progress records on standard output. A rebuild reports `reconstruct`, `build`, `export`, and `explode`. On success, `result.json` points to the generated files and includes a [schema 2 manifest](https://github.com/IOFabrik/IOFabrik-CE/blob/main/docs/technical/infrastructure/Signed%20Preview%20Format.md). Its Ed25519 signature covers the captured source digest and the inventory of generated files.
 
 Run one export at a time. A second request for the same Windows user returns `busy` before copying the source. The [SDK concurrency study](docs/sdk-concurrency.md) documents intermittent failures during parallel exports.
 
