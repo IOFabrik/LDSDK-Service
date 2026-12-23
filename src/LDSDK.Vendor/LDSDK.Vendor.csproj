@@ -9,6 +9,6 @@
   <ItemGroup>
     <Compile Include="../../vendor/custom-tools/src/L5xploderLib/**/*.cs"
              Exclude="../../vendor/custom-tools/src/L5xploderLib/obj/**;../../vendor/custom-tools/src/L5xploderLib/bin/**" />
-    <PackageReference Include="YamlDotNet" Version="[18.1.0]" />
+    <PackageReference Include="YamlDotNet" Version="[18.1.2]" />
   </ItemGroup>
 </Project>
