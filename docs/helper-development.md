@@ -35,7 +35,7 @@ On success, `rebuilt.ACD` stays in the operation directory and the signed manife
 ## Source and dependency pins
 
 - `vendor/custom-tools` is a Git submodule pinned to `923a9675a53637515c8a5088ff7eed41a9b3eb82`.
-- `LDSDK.Vendor.csproj` compiles the unmodified `L5xploderLib` sources with their original target framework and exact `YamlDotNet` dependency. This wrapper owns the dependency lock and build directories, leaving upstream source unchanged.
+- `LDSDK.Vendor.csproj` compiles the unmodified `L5xploderLib` sources with their original target framework. It pins `YamlDotNet` to `18.1.2` instead of the upstream `18.1.0`, which is affected by [GHSA-r5w3-c3gf-w53h](https://github.com/advisories/GHSA-r5w3-c3gf-w53h). This wrapper owns the dependency lock and build directories, leaving upstream source unchanged.
 - `RockwellAutomation.LogixDesigner.CSClient` is pinned to `2.1.974`. Obtain that package from a licensed local SDK installation; it is not committed here or assumed to be on public NuGet.
 - `BouncyCastle.Cryptography` is pinned to `2.7.0` for pure, deterministic Ed25519 signing. Its MIT notice is included in published output. Go verification uses the standard library.
 - NuGet lock files pin transitive package versions and content hashes. Restore in locked mode for repeatable builds.
