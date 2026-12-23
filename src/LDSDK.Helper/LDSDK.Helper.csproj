@@ -9,20 +9,6 @@
     <ProjectReference Include="../LDSDK.Core/LDSDK.Core.csproj" />
     <PackageReference Include="RockwellAutomation.LogixDesigner.CSClient" Version="[2.1.974]" />
   </ItemGroup>
-  <ItemGroup>
-    <EmbeddedResource Include="$(LdsdkSigningKeyFile)" LogicalName="LDSDK.SigningSeed" Condition="'$(LdsdkSigningKeyFile)' != ''" />
-  </ItemGroup>
-  <!-- A product key is required even for local helper builds. SDK-free core
-       tests inject their own signer and never build this executable. -->
-  <Target Name="RequireProductSigningKey" BeforeTargets="PrepareForBuild">
-    <Error Condition="'$(LdsdkSigningKeyFile)' == '' Or !Exists('$(LdsdkSigningKeyFile)')"
-           Text="Supply LdsdkSigningKeyFile from the private release credential store." />
-    <GetFileHash Files="$(LdsdkSigningKeyFile)" Algorithm="SHA256">
-      <Output TaskParameter="Hash" PropertyName="ProductSigningSeedHash" />
-    </GetFileHash>
-    <Error Condition="'$(ProductSigningSeedHash)' != 'A2034547FAA38A71981A201D2CB42CCA26408ECFF8F35E549ACD354B4AE5D042'"
-           Text="The signing credential is not the approved product key. Test keys cannot build a product helper." />
-  </Target>
   <!-- The SDK package's build-only copy target omits this from publish output. -->
   <ItemGroup>
     <Content Include="$(NuGetPackageRoot)rockwellautomation.logixdesigner.csclient/2.1.974/FtspAdapter/FtspAdapter.exe"
@@ -30,8 +16,6 @@
     <Content Include="../../LICENSE" Link="notices/LDSDK-Service-LICENSE.txt"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../vendor/custom-tools/LICENSE" Link="notices/custom-tools-LICENSE.txt"
-             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="$(NuGetPackageRoot)bouncycastle.cryptography/2.7.0/LICENSE.md" Link="notices/BouncyCastle-LICENSE.md"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

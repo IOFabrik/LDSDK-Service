@@ -42,7 +42,7 @@ public sealed record GenerateResult(
     string? FailureCode = null,
     string? DiagnosticReference = null,
     bool SdkCleanupConfirmed = true,
-    SignedManifest? Manifest = null,
+    PreviewManifest? Manifest = null,
     IReadOnlyList<string>? Differences = null,
     IReadOnlyList<string>? Unchecked = null);
 

@@ -49,7 +49,7 @@ public sealed class GenerationTests : IDisposable
             settled();
             return Task.CompletedTask;
         });
-        var result = await new GenerationPipeline(exporter, SigningTests.Signer()).RunAsync(request, Operations, State, p => stages.Add(p.Stage));
+        var result = await new GenerationPipeline(exporter).RunAsync(request, Operations, State, p => stages.Add(p.Stage));
         Assert.True(result.Success);
         Assert.Equal(new[] { "copy", "export", "explode" }, stages);
         Assert.Equal("later Studio save", File.ReadAllText(request.SourcePath));
@@ -59,6 +59,8 @@ public sealed class GenerationTests : IDisposable
         var files = Directory.GetFiles(result.OutputRoot!, "*.xml", SearchOption.AllDirectories);
         Assert.Contains(files, p => File.ReadAllText(p).Contains("Type=\"ST\""));
         Assert.NotNull(result.Manifest);
+        // The app rejects unknown manifest fields.
+        Assert.Equal(["schemaVersion", "source", "generator", "files"], JsonSerializer.SerializeToElement(result.Manifest, Protocol.Json).EnumerateObject().Select(field => field.Name));
         Assert.Equal(2, result.Manifest.Generator.FormatVersion);
         Assert.Equal(expectedSource, new FileDigest(result.Manifest.Source.Sha256, result.Manifest.Source.SizeBytes));
         Assert.NotNull(result.Manifest!.Files);
@@ -140,7 +142,7 @@ public sealed class GenerationTests : IDisposable
         {
             called = true;
             throw new InvalidOperationException("An unsafe source reached the SDK.");
-        }), SigningTests.Signer()).RunAsync(request, Operations, State, progress =>
+        })).RunAsync(request, Operations, State, progress =>
         {
             if (progress.Stage != "copy") return;
             File.Delete(request.SourcePath);
@@ -160,7 +162,7 @@ public sealed class GenerationTests : IDisposable
         var captured = 0;
         var modified = File.GetLastWriteTimeUtc(request.SourcePath);
         var result = await new GenerationPipeline(ExporterExpectingSource("modified source"),
-            SigningTests.Signer(), attempt =>
+            attempt =>
             {
                 captured++;
                 if (attempt != 1) return;
@@ -181,7 +183,7 @@ public sealed class GenerationTests : IDisposable
         var replacement = Path.Combine(root, "replacement.ACD");
         File.WriteAllText(replacement, "replacement source");
         var result = await new GenerationPipeline(ExporterExpectingSource("replacement source"),
-            SigningTests.Signer(), attempt =>
+            attempt =>
             {
                 captured++;
                 if (attempt != 1) return;
@@ -206,7 +208,7 @@ public sealed class GenerationTests : IDisposable
         File.SetCreationTimeUtc(replacement, File.GetCreationTimeUtc(request.SourcePath));
         File.SetLastWriteTimeUtc(replacement, File.GetLastWriteTimeUtc(request.SourcePath));
         var result = await new GenerationPipeline(ExporterExpectingSource("original source"),
-            SigningTests.Signer(), attempt =>
+            attempt =>
             {
                 captured++;
                 if (attempt != 1) return;
@@ -227,7 +229,7 @@ public sealed class GenerationTests : IDisposable
         {
             called = true;
             throw new InvalidOperationException("Unstable input reached the SDK.");
-        }), SigningTests.Signer(), attempt =>
+        }), attempt =>
         {
             captured++;
             File.WriteAllText(request.SourcePath, $"source save {attempt}");
@@ -254,7 +256,7 @@ public sealed class GenerationTests : IDisposable
         {
             called = true;
             throw new InvalidOperationException("A linked source reached the SDK.");
-        }), SigningTests.Signer(), _ =>
+        }), _ =>
         {
             File.Delete(request.SourcePath);
             File.CreateSymbolicLink(request.SourcePath, outside);
@@ -274,7 +276,7 @@ public sealed class GenerationTests : IDisposable
         var request = Request();
         var captured = 0;
         var result = await new GenerationPipeline(ExporterExpectingSource(changedSource),
-            SigningTests.Signer(), attempt =>
+            attempt =>
             {
                 captured++;
                 if (attempt == 1) File.WriteAllText(request.SourcePath, changedSource);
@@ -297,7 +299,7 @@ public sealed class GenerationTests : IDisposable
         {
             called = true;
             throw new InvalidOperationException("A growing or truncated source reached the SDK.");
-        }), SigningTests.Signer(), attempt =>
+        }), attempt =>
         {
             captured++;
             if (grow) File.AppendAllText(request.SourcePath, "appended");
@@ -326,11 +328,11 @@ public sealed class GenerationTests : IDisposable
             File.Copy(Fixture("sample_structured_text.L5X"), output);
             settled();
         });
-        var pending = new GenerationPipeline(exporter, SigningTests.Signer()).RunAsync(first, Operations, State, _ => { });
+        var pending = new GenerationPipeline(exporter).RunAsync(first, Operations, State, _ => { });
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         try
         {
-            var refused = await new GenerationPipeline(new Exporter((_, _, _) => throw new Exception("must not run")), SigningTests.Signer())
+            var refused = await new GenerationPipeline(new Exporter((_, _, _) => throw new Exception("must not run")))
                 .RunAsync(second, Operations, State, _ => { });
             Assert.Equal("busy", refused.FailureCode);
             Assert.Empty(Directory.GetFileSystemEntries(second.WorkDirectory));
@@ -429,7 +431,7 @@ public sealed class GenerationTests : IDisposable
     }
 
     private Task<GenerateResult> Run(GenerateRequest request, ILogixConverter exporter) =>
-        new GenerationPipeline(exporter, SigningTests.Signer()).RunAsync(request, Operations, State, _ => { });
+        new GenerationPipeline(exporter).RunAsync(request, Operations, State, _ => { });
 
     private static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, "fixtures", name);
     private static Exporter FixtureExporter(string name) => new((_, output, settled) =>
