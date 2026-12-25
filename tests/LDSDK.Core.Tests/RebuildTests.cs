@@ -38,7 +38,7 @@ public sealed class RebuildTests : IDisposable
         }));
 
     private Task<GenerateResult> Run(GenerateRequest request, ILogixConverter converter) =>
-        new GenerationPipeline(converter, SigningTests.Signer()).RunAsync(request, Operations, Path.Combine(root, "state"), p => stages.Add(p.Stage));
+        new GenerationPipeline(converter).RunAsync(request, Operations, Path.Combine(root, "state"), p => stages.Add(p.Stage));
 
     private static void AssertNoAcd(GenerateRequest request, GenerateResult result)
     {
@@ -49,7 +49,7 @@ public sealed class RebuildTests : IDisposable
     }
 
     [Fact]
-    public async Task ReturnsVerifiedAcdWithSignedPreview()
+    public async Task ReturnsVerifiedAcdWithPreview()
     {
         var request = Request();
         var result = await Run(request, text => text.Replace("ProjectCreationDate=\"", "ProjectCreationDate=\"Later "));

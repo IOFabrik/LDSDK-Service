@@ -17,11 +17,6 @@
           "Newtonsoft.Json": "13.0.3"
         }
       },
-      "BouncyCastle.Cryptography": {
-        "type": "Transitive",
-        "resolved": "2.7.0",
-        "contentHash": "U+12df8UEWHgBi04YVf/Lgi2dy3SItlIYvHjjEVa/BngCQIzDCDRBk50DDByCfDvSbe5pRNFr3b7UrVK2kMcLw=="
-      },
       "Google.Protobuf": {
         "type": "Transitive",
         "resolved": "3.28.2",
@@ -150,7 +145,6 @@
       "ldsdk.core": {
         "type": "Project",
         "dependencies": {
-          "BouncyCastle.Cryptography": "[2.7.0, 2.7.0]",
           "L5xploderLib": "[1.0.0, )"
         }
       }

@@ -12,12 +12,12 @@ public interface ILogixConverter
     Task ConvertAsync(string source, string destination, Action settled);
 }
 
-public sealed class GenerationPipeline(ILogixConverter converter, ManifestSigner signer)
+public sealed class GenerationPipeline(ILogixConverter converter)
 {
     private readonly Action<int>? copiedForTest;
 
-    internal GenerationPipeline(ILogixConverter converter, ManifestSigner signer, Action<int> copiedForTest)
-        : this(converter, signer) => this.copiedForTest = copiedForTest;
+    internal GenerationPipeline(ILogixConverter converter, Action<int> copiedForTest)
+        : this(converter) => this.copiedForTest = copiedForTest;
 
     public async Task<GenerateResult> RunAsync(GenerateRequest request, string operationsRoot,
         string stateDirectory, Action<GenerateProgress> report)
@@ -94,13 +94,13 @@ public sealed class GenerationPipeline(ILogixConverter converter, ManifestSigner
                     throw new GenerationFailure("contentDiffers", "The new ACD does not match the project files.");
             }
 
-            File.WriteAllText(Path.Combine(output, ".gitattributes"), ManifestSigner.Attributes, new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(output, ".gitattributes"), PreviewManifest.Attributes, new UTF8Encoding(false));
             var files = Directory.EnumerateFiles(output, "*", SearchOption.AllDirectories)
                 .Select(file => (Path: Path.GetRelativePath(output, file).Replace('\\', '/'), Digest: HashFile(file)))
                 // UTF-8 byte order matches the Go verifier, including non-BMP names.
                 .OrderBy(file => System.Convert.ToHexString(Encoding.UTF8.GetBytes(file.Path)), StringComparer.Ordinal)
                 .Select(file => new GeneratedFile(file.Path, file.Digest.Sha256, file.Digest.SizeBytes)).ToArray();
-            var manifest = signer.Sign(source, files);
+            var manifest = PreviewManifest.Create(source, files);
             succeeded = true;
             return new(Protocol.Version, request.OperationId, true, output, Manifest: manifest, Unchecked: notChecked);
         }

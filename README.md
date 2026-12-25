@@ -8,7 +8,7 @@ The helper can also rebuild an `.ACD` from merged project files. It exports the 
 
 ## Run the core tests
 
-You can test the conversion pipeline without a Rockwell installation or a product signing key. Install Git and .NET SDK 10.0.112 or a compatible patch as specified in [`global.json`](global.json). Run these commands from the repository root.
+You can test the conversion pipeline without a Rockwell installation. Install Git and .NET SDK 10.0.112 or a compatible patch as specified in [`global.json`](global.json). Run these commands from the repository root.
 
 ```sh
 git submodule update --init --recursive
@@ -16,9 +16,7 @@ dotnet restore tests/LDSDK.Core.Tests/LDSDK.Core.Tests.csproj --locked-mode
 dotnet test tests/LDSDK.Core.Tests/LDSDK.Core.Tests.csproj --no-restore
 ```
 
-The tests use a stand-in for the SDK exporter and real L5X fixtures from the pinned submodule. They check source changes during copying, competing requests, generated files, and manifest signatures.
-
-To test the publishing script with Python 3, run `python3 scripts/test_publish_helper.py`. These tests use synthetic credentials and never invoke the compiler.
+The tests use a stand-in for the SDK exporter and real L5X fixtures from the pinned submodule. They check source changes during copying, competing requests, and generated files.
 
 ## Generate a preview on Windows
 
@@ -33,7 +31,7 @@ The [IOFabrik CE v0.0.1 installer](https://github.com/IOFabrik/IOFabrik-CE/relea
 
 ## Build and test the Windows helper
 
-Building the executable requires the licensed `RockwellAutomation.LogixDesigner.CSClient` package at version `2.1.974` and an approved product signing key. The build fails if the key is missing or you supply a test key.
+Building the executable requires the licensed `RockwellAutomation.LogixDesigner.CSClient` package at version `2.1.974`.
 
 Follow the [build and test guide](docs/helper-development.md) to publish the helper and run the [Windows smoke test](tests/windows/Invoke-HelperSmoke.ps1) against the [offline ACD examples](acd-examples/). The script records the results in `helper-smoke.json`.
 
@@ -45,7 +43,7 @@ Follow the [build and test guide](docs/helper-development.md) to publish the hel
 LDSDK.Helper.exe --request <absolute-path-to-request.json>
 ```
 
-The helper reports `copy`, `export`, and `explode` as JSON progress records on standard output. A rebuild reports `reconstruct`, `build`, `export`, and `explode`. On success, `result.json` points to the generated files and includes a [schema 2 manifest](https://github.com/IOFabrik/IOFabrik-CE/blob/main/docs/technical/infrastructure/Signed%20Preview%20Format.md). Its Ed25519 signature covers the captured source digest and the inventory of generated files.
+The helper reports `copy`, `export`, and `explode` as JSON progress records on standard output. A rebuild reports `reconstruct`, `build`, `export`, and `explode`. On success, `result.json` points to the generated files and includes a [schema 2 manifest](https://github.com/IOFabrik/IOFabrik-CE/blob/main/docs/technical/infrastructure/Preview%20Format.md). The manifest stores the SHA-256 hash and size of the captured ACD and of every generated file.
 
 Run one export at a time. A second request for the same Windows user returns `busy` before copying the source. The [SDK concurrency study](docs/sdk-concurrency.md) documents intermittent failures during parallel exports.
 

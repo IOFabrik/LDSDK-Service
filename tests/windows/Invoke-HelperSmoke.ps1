@@ -83,7 +83,6 @@ try {
         $run = Complete-Helper (Start-Helper (New-Request $source))
         Require ($run.exitCode -eq 0 -and $run.result.success) ('Conversion failed for ' + $sample)
         Require $run.result.sdkCleanupConfirmed 'SDK cleanup was not confirmed.'
-        Require ($run.result.manifest.signature.algorithm -eq 'Ed25519') 'Signed generation record is missing.'
         Require ($run.result.manifest.source.path -eq '') 'Helper recorded a source locator.'
         Require ($run.result.manifest.source.sha256 -eq $before) 'Provenance does not identify the exported source.'
         Require ($run.result.manifest.source.sizeBytes -eq (Get-Item -LiteralPath $source).Length) 'Wrong source size.'
@@ -108,7 +107,7 @@ try {
         Require $rebuild.result.sdkCleanupConfirmed 'SDK cleanup was not confirmed after the rebuild.'
         Require (($rebuild.stages -join ',') -eq 'reconstruct,build,export,explode') 'Unexpected rebuild stages.'
         $acd = Join-Path $rebuild.request.workDirectory 'rebuilt.ACD'
-        Require ($rebuild.result.manifest.source.sha256 -eq (Get-FileHash -Algorithm SHA256 -LiteralPath $acd).Hash) 'The signed preview does not identify the new ACD.'
+        Require ($rebuild.result.manifest.source.sha256 -eq (Get-FileHash -Algorithm SHA256 -LiteralPath $acd).Hash) 'The preview does not identify the new ACD.'
         Require (-not (Test-Path (Join-Path $rebuild.request.workDirectory 'rebuilt.L5X'))) 'Temporary L5X remained after the rebuild.'
         Record ('rebuild-' + $sample) $rebuild @{unchecked=@($rebuild.result.unchecked)}
     }

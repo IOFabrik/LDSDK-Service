@@ -9,6 +9,5 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="[3.1.4]" PrivateAssets="all" />
     <ProjectReference Include="../../src/LDSDK.Core/LDSDK.Core.csproj" />
     <Content Include="../../vendor/custom-tools/e2e_tests/fixtures/*.L5X" Link="fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="fixtures/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
