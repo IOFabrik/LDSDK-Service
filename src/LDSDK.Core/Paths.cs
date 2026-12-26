@@ -20,11 +20,14 @@ public static class GenerationPaths
             throw new GenerationFailure("invalidRequest", "An absolute path is required.");
         var full = Path.GetFullPath(path);
         for (var part = full; !string.IsNullOrEmpty(part); part = Path.GetDirectoryName(part))
-        {
-            if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0)
-                throw new GenerationFailure("unsafePath", "Links and junctions are not supported.");
-        }
+            RequireNoLink(File.GetAttributes(part));
         return full;
+    }
+
+    public static void RequireNoLink(FileAttributes attributes)
+    {
+        if ((attributes & FileAttributes.ReparsePoint) != 0)
+            throw new GenerationFailure("unsafePath", "Links and junctions are not supported.");
     }
 
     public static void ValidateRequest(GenerateRequest request, string operationsRoot)
