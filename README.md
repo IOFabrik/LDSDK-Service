@@ -20,7 +20,7 @@ The tests use a stand-in for the SDK exporter and real L5X fixtures from the pin
 
 ## Generate a preview on Windows
 
-The [IOFabrik CE v0.0.1 installer](https://github.com/IOFabrik/IOFabrik-CE/releases/tag/v0.0.1) omits LDSDK Helper. To generate a preview on Windows x64, install the complete helper directory, including `FtspAdapter.exe`, separately. You also need the .NET 10 x64 runtime, an activated Logix Designer SDK, and a compatible version of Studio 5000 Logix Designer.
+IOFabrik CE installers after [v0.0.1](https://github.com/IOFabrik/IOFabrik-CE/releases/tag/v0.0.1) include LDSDK Helper without two files that belong to Rockwell. IOFabrik copies those files from the Logix Designer SDK on your computer. To generate a preview on Windows x64, you also need the .NET 10 x64 runtime, an activated Logix Designer SDK 2.01, and a compatible version of Studio 5000 Logix Designer.
 
 > [!WARNING]
 > Generating a preview for `Controller.ACD` replaces the entire `Controller.preview/` folder, including manual edits and extra files. Back up anything you want to keep before you continue.
@@ -57,4 +57,4 @@ Run one export at a time. A second request for the same Windows user returns `bu
 
 IOFabrik licenses all material it owns in this repository under the [GNU Affero General Public License](LICENSE), version 3 or, at your option, any later version (`AGPL-3.0-or-later`).
 
-Third-party components retain their own licenses, including [Rockwell Automation's custom tools](https://github.com/IOFabrik/ra-logix-designer-vcs-custom-tools/blob/923a9675a53637515c8a5088ff7eed41a9b3eb82/LICENSE). Check Rockwell's separate SDK terms before redistributing any SDK binaries.
+Third-party components retain their own licenses, including [Rockwell Automation's custom tools](https://github.com/IOFabrik/ra-logix-designer-vcs-custom-tools/blob/923a9675a53637515c8a5088ff7eed41a9b3eb82/LICENSE). [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) lists the licenses of the NuGet packages in the helper. Do not redistribute the files of Rockwell's SDK client. See [Package the helper for IOFabrik](docs/helper-development.md#package-the-helper-for-iofabrik).

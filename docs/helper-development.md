@@ -64,7 +64,25 @@ Transfer the entire published directory. The helper project includes `FtspAdapte
 - `LDSDK-Service-LICENSE.txt` contains the [repository license](../LICENSE). The [license grant](../README.md#license) covers material that IOFabrik owns.
 - `custom-tools-LICENSE.txt` contains the Rockwell Automation custom tools license.
 
-Check the SDK client and runtime redistribution terms before packaging. A successful local build does not verify installer compatibility.
+## Package the helper for IOFabrik
+
+The published directory contains two files that belong to Rockwell: `FtspAdapter.exe` and `RockwellAutomation.LogixDesigner.LogixProject.CSClient.dll`. Never put them, or the complete directory, in an installer, a release, or a download. IOFabrik copies both files from the Logix Designer SDK on the user's computer.
+
+Create the ZIP archive from the repository root, after you publish the helper:
+
+```bash
+version=0.4.0
+mkdir -p artifacts/package
+cp -r artifacts/publish/win-x64 "artifacts/package/$version"
+rm "artifacts/package/$version/FtspAdapter.exe"
+rm "artifacts/package/$version/RockwellAutomation.LogixDesigner.LogixProject.CSClient.dll"
+cp THIRD-PARTY-NOTICES.txt artifacts/package/
+(cd artifacts/package && zip -X -r "../ldsdk-helper-$version-win-x64.zip" THIRD-PARTY-NOTICES.txt "$version")
+```
+
+[THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt) holds the licenses of the NuGet packages in the helper. Update it when a package or its version changes.
+
+The IOFabrik [build guide](https://github.com/IOFabrik/IOFabrik-CE/blob/main/docs/technical/guides/Build%20and%20Release.md) describes how to pin the archive in the installer build.
 
 ## SDK-free tests
 
