@@ -342,6 +342,17 @@ public sealed class GenerationTests : IDisposable
     }
 
     [Fact]
+    public void OnlyAHeldLockIsReportedAsBusy()
+    {
+        Directory.CreateDirectory(State);
+        using var first = UserOperationGuard.Acquire(State);
+        Assert.Equal("busy", Assert.Throws<GenerationFailure>(() => UserOperationGuard.Acquire(State)).Code);
+        var diskFull = OperatingSystem.IsWindows() ? unchecked((int)0x80070070) : 28;
+        Assert.False(UserOperationGuard.IsHeld(new IOException("No space left", diskFull)));
+        Assert.False(UserOperationGuard.IsHeld(new DirectoryNotFoundException()));
+    }
+
+    [Fact]
     public async Task FailedOpenAllowsFreshRequestAfterHelperReleasesLock()
     {
         var request = Request();

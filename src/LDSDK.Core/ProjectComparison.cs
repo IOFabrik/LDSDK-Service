@@ -18,11 +18,10 @@ internal static class ProjectComparison
 
     // Differences are files whose readable content changed. Unchecked names
     // content that the SDK re-encodes or drops, so a comparison proves nothing.
-    internal static (List<string> Differences, List<string> Unchecked) Compare(string input, string output)
+    internal static (List<string> Differences, List<string> Unchecked) Compare(
+        string input, SortedDictionary<string, FileDigest> before, string output, SortedDictionary<string, FileDigest> after)
     {
         List<string> differences = [], notChecked = [];
-        var before = Inventory(input);
-        var after = Inventory(output);
         if (HasSafetyState(Path.Combine(input, Main))) notChecked.Add("safetyLock");
         foreach (var path in before.Keys.Union(after.Keys).Order(StringComparer.Ordinal))
         {

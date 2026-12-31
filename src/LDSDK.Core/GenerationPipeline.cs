@@ -85,9 +85,10 @@ public sealed class GenerationPipeline(ILogixConverter converter)
             }
             RequireCompleteOutput(output);
 
+            var content = ProjectComparison.Inventory(output);
             if (input != null)
             {
-                (differences, notChecked) = ProjectComparison.Compare(request.SourcePath, output);
+                (differences, notChecked) = ProjectComparison.Compare(request.SourcePath, input, output, content);
                 if (!input.SequenceEqual(ProjectComparison.Inventory(request.SourcePath)))
                     throw new GenerationFailure("sourceChanged", "The project files changed during the build.");
                 if (differences.Count != 0)
@@ -96,7 +97,8 @@ public sealed class GenerationPipeline(ILogixConverter converter)
 
             File.WriteAllText(Path.Combine(output, ".gitattributes"), PreviewManifest.Attributes, new UTF8Encoding(false));
             var files = Directory.EnumerateFiles(output, "*", SearchOption.AllDirectories)
-                .Select(file => (Path: Path.GetRelativePath(output, file).Replace('\\', '/'), Digest: HashFile(file)))
+                .Select(file => (File: file, Path: Path.GetRelativePath(output, file).Replace('\\', '/')))
+                .Select(file => (file.Path, Digest: content.GetValueOrDefault(file.Path) ?? HashFile(file.File)))
                 // UTF-8 byte order matches the Go verifier, including non-BMP names.
                 .OrderBy(file => System.Convert.ToHexString(Encoding.UTF8.GetBytes(file.Path)), StringComparer.Ordinal)
                 .Select(file => new GeneratedFile(file.Path, file.Digest.Sha256, file.Digest.SizeBytes)).ToArray();
@@ -163,8 +165,10 @@ public sealed class GenerationPipeline(ILogixConverter converter)
             || options.PrettyXmlAttributes || !options.OmitExportDate || options.UnsafeSkipDependencyCheck
             || !File.Exists(Path.Combine(output, "RSLogix5000Content", "RSLogix5000Content.xml")))
             throw new GenerationFailure("invalidOutput", "The generated project is incomplete or incompatible.");
-        foreach (var path in Directory.EnumerateFileSystemEntries(output, "*", SearchOption.AllDirectories))
-            GenerationPaths.RequirePhysicalPath(path);
+        GenerationPaths.RequirePhysicalPath(output);
+        // A folder is listed before its contents, so no link is followed here.
+        foreach (var entry in new DirectoryInfo(output).EnumerateFileSystemInfos("*", SearchOption.AllDirectories))
+            GenerationPaths.RequireNoLink(entry.Attributes);
     }
 
     private static void TryDelete(string path)

@@ -21,11 +21,17 @@ public sealed class UserOperationGuard : IDisposable
         {
             return new UserOperationGuard(new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None));
         }
-        catch (IOException)
+        catch (IOException error) when (IsHeld(error))
         {
             throw new GenerationFailure("busy", "Another preview operation is active.");
         }
     }
+
+    // Windows reports a sharing or lock violation. The tests also run on Linux
+    // and macOS, which report EWOULDBLOCK. A full disk is not a held lock.
+    internal static bool IsHeld(IOException error) => OperatingSystem.IsWindows()
+        ? error.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021)
+        : error.HResult is 11 or 35;
 
     public void Dispose() => handle.Dispose();
 }

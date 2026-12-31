@@ -49,6 +49,19 @@ public sealed class RebuildTests : IDisposable
     }
 
     [Fact]
+    public void RefusesLinkInsideProjectFiles()
+    {
+        if (OperatingSystem.IsWindows()) return; // The Windows smoke test covers junctions.
+        var input = Request().SourcePath;
+        GenerationPipeline.RequireCompleteOutput(input);
+        var outside = Directory.CreateDirectory(Path.Combine(root, "outside")).FullName;
+        File.WriteAllText(Path.Combine(outside, "secret.xml"), "<Secret/>");
+        var tags = Directory.CreateDirectory(Path.Combine(input, "RSLogix5000Content", "Deep", "Tags")).FullName;
+        Directory.CreateSymbolicLink(Path.Combine(tags, "Linked"), outside);
+        Assert.Equal("unsafePath", Assert.Throws<GenerationFailure>(() => GenerationPipeline.RequireCompleteOutput(input)).Code);
+    }
+
+    [Fact]
     public async Task ReturnsVerifiedAcdWithPreview()
     {
         var request = Request();
