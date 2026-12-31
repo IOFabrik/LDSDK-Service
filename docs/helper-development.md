@@ -80,6 +80,12 @@ cp THIRD-PARTY-NOTICES.txt artifacts/package/
 (cd artifacts/package && zip -X -r "../ldsdk-helper-$version-win-x64.zip" THIRD-PARTY-NOTICES.txt "$version")
 ```
 
+When you publish the archive, create the release tag at the commit that you built. GitHub tags the latest commit of `main` by default, and that commit can contain different code with the same version number. Pass the full commit hash:
+
+```bash
+gh release create "v$version" "artifacts/ldsdk-helper-$version-win-x64.zip" --repo IOFabrik/LDSDK-Service --target <commit>
+```
+
 [THIRD-PARTY-NOTICES.txt](../THIRD-PARTY-NOTICES.txt) holds the licenses of the NuGet packages in the helper. Update it when a package or its version changes.
 
 The IOFabrik [build guide](https://github.com/IOFabrik/IOFabrik-CE/blob/main/docs/technical/guides/Build%20and%20Release.md) describes how to pin the archive in the installer build.
